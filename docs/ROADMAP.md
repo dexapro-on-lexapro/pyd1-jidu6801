@@ -13,16 +13,22 @@ and loaded-driver state at this boundary still needs measurement.
 
 ## 1. Record the early environment, then continue stock
 
+Current checkpoint: 0.2.0-inspect implements this collection and passes 18 host
+tests. RAM staging and upgrade preflight passed with the current binary; device
+execution and reboot validation are pending because automatic approval review
+blocked the production sandbox run. The installed baseline is still v0.1.0-probe.
+See INSPECTION.md for the exact validation scope.
+
 Add a separately versioned inspection mode that records the mount layout,
 loaded modules, storage availability, memory reservations, CPUs and watchdog
 state at PYD1 entry, then performs the same stock pass-through. Avoid early
 network or Wi-Fi setup. Compare this state with the prerequisites of the
 user's existing working live handoff.
 
-The currently inspected older local OpenWrt repository primarily documents
-chroot/dual-userland work. Recover and identify the actual successful custom
-kernel handoff source, exact stock-compatible module, image and DTB before
-adapting that implementation. Do not infer a working handoff from chroot scripts.
+Online JIDU6801 handoff and shared 6j01 board-support sources are now pinned in
+HANDOFF_SOURCES.md. The user excluded the older Kaveri project as this source.
+The actual stock kernel build tree and tested module/image/DTB remain missing.
+Do not infer a working handoff from chroot scripts or a matching version string.
 
 ## 2. Prepare a diagnostic OpenWrt kernel/initramfs
 

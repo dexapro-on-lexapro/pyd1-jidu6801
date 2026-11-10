@@ -34,6 +34,8 @@ def main():
     embedded_version = re.search(r'^#define VERSION "([^"]+)"$', source, re.M)
     if not embedded_version or embedded_version.group(1) != version:
         raise ValueError('VERSION and launcher source version disagree')
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-[a-z0-9]+', version):
+        raise ValueError('invalid package version')
     binary = (ROOT / "build/pyd1-probe").read_bytes()
     validate_elf(binary)
     entries = {
@@ -47,15 +49,20 @@ def main():
         "router/rc-local-fragment.sh": ((ROOT / "router/rc-local-fragment.sh").read_bytes(), 0o644),
         "DEPLOYMENT.md": ((ROOT / "docs/DEPLOYMENT.md").read_bytes(), 0o644),
         "DEVICE_SESSION_2026-11-10.md": ((ROOT / "docs/DEVICE_SESSION_2026-11-10.md").read_bytes(), 0o644),
+        "INSPECTION.md": ((ROOT / "docs/INSPECTION.md").read_bytes(), 0o644),
+        "HANDOFF_SOURCES.md": ((ROOT / "docs/HANDOFF_SOURCES.md").read_bytes(), 0o644),
     }
     validation = json.loads((ROOT / "docs/VALIDATION.json").read_text())
     binary_digest = hashlib.sha256(binary).hexdigest()
     same_validated_binary = validation.get("probe_binary_sha256") == binary_digest
     metadata = {
-        "project": "PYD1", "version": version, "phase": "pass-through probe",
+        "project": "PYD1", "version": version, "phase": "early environment inspection and stock pass-through",
         "architecture": "aarch64-linux-musl", "static": True,
         "hardware_validated": same_validated_binary and validation.get("host_pid1_pass_through") is True,
-        "hardware_validation_scope": "R3.0.1 warm boot pass-through; custom kernel and cold boot untested",
+        "hardware_validation_scope": (
+            "R3.0.1 warm boot pass-through; custom kernel and cold boot untested"
+            if same_validated_binary and validation.get("host_pid1_pass_through") is True
+            else "This binary has not been executed on the device; host tests only"),
         "automatic_reboot": False,
         "source_sha256": hashlib.sha256((ROOT / "src/launcher.c").read_bytes()).hexdigest(),
         "binary_sha256": binary_digest,
@@ -72,7 +79,7 @@ def main():
             archive.addfile(item, io.BytesIO(data))
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    target = dist / "pyd1-probe-0.1.0.tar.gz"
+    target = dist / f"pyd1-{version}.tar.gz"
     with target.open("wb") as raw:
         with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
             compressed.write(stream.getvalue())

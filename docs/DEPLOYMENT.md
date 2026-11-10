@@ -1,9 +1,12 @@
-# PYD1 first device session
+# PYD1 device deployment
 
-Status: the real host PID 1 pass-through and automatic LAN SSH were verified on
-the connected R3.0.1 unit on 10 November 2026. Consult the dated device-session
-ledger for repeated boot and rollback results. This bundle contains only a
-pass-through probe. It does not perform a kernel handoff,
+Status: v0.1.0-probe's real host PID 1 pass-through and automatic LAN SSH were
+verified on the connected R3.0.1 unit on 10 November 2026. The separate
+0.2.0-inspect launcher has passed host tests and RAM staging/preflight;
+device execution and reboot validation are pending. Read INSPECTION.md for
+current status and the dated baseline ledger for historical boot/rollback
+results. This bundle inspects the early environment and continues stock.
+It does not perform a kernel handoff,
 root switch, raw partition write, sysupgrade, or automatic reboot.
 
 ## Collect before installation
@@ -27,7 +30,7 @@ do not just replace the installer's expected hashes to force acceptance.
 Transfer and extract this archive in `/tmp`. Verify `SHA256SUMS`, then run
 `sh router/manage.sh preflight`. Execute `bin/pyd1-probe --inspect` and
 `bin/pyd1-probe --version` as ordinary processes. They do not install anything.
-These diagnostic runs were successful in the first connected device session.
+The new version diagnostic and guarded upgrade preflight passed on the unit.
 
 Do not execute the launcher without a diagnostic option as a test: it delegates
 to stock procd, including non-PID-1 hotplug invocation modes.
@@ -63,7 +66,8 @@ because doing so bypasses overlayfs's bookkeeping. It leaves signed partitions
 and the ROM executable untouched. It never reboots automatically.
 
 Read back the merged and upper hashes. Ensure /rom/sbin/procd is intact. Capture
-a serial log for a deliberate reboot, then read `/tmp/pyd1-probe.json`. Success
+a serial log for a deliberate reboot, then read `/tmp/pyd1-probe.json` and the
+private `/tmp/pyd1-early.txt` snapshot. Success
 requires marker pid=1, stock procd running as PID 1, continued management access,
 and no reset/overlay loss over repeated warm and cold boots. A volatile marker
 does not by itself prove successful stock startup or reliable persistence.
@@ -71,7 +75,8 @@ does not by itself prove successful stock startup or reliable persistence.
 ## Restore stock
 
 While stock remains accessible, run `sh router/manage.sh restore-stock`. It
-recognizes only this exact packaged probe and restores `/sbin/procd` as a
+recognizes this exact packaged probe and its reviewed v0.1.0-probe predecessor,
+and restores `/sbin/procd` as a
 symlink to `/rom/sbin/procd` using an atomic rename through the merged mount.
 This leaves an intentional overlay symlink that follows the current ROM copy.
 It avoids copying an old firmware's binary and avoids creating a whiteout.
@@ -95,6 +100,20 @@ can still prevent recovery. No background child is forked in this recovery loop.
 
 Only /tmp and kernel logging are written by the running probe. No persistent
 attempt counter or failure fallback into a second custom image exists yet.
+
+## Upgrade validation
+
+The installer accepts only this bundle's exact launcher or the immutable
+reviewed v0.1.0-probe predecessor. Merged/upper views must agree, ROM init/procd
+must match reviewed hashes, and the established SSH/reset-service guards must
+pass. Unknown files/symlinks are refused; no automatic reboot is performed.
+
+First test the production binary using tools/pid1-sandbox.c and the harmless
+tests/stock_stub.c in a scratch PID namespace/chroot. The helper uses /dev/null
+as its inherited test descriptor and never the real watchdog. After it passes,
+install deliberately, reboot deliberately, restage the verified bundle in /tmp,
+and run router/verify-probe.sh. Missing early proc/sys attributes are explicit
+snapshot diagnostics and never prevent stock exec.
 
 ## Subsequent phases
 

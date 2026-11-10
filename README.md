@@ -4,8 +4,10 @@ A small native PID 1 launcher project for the Jio JIDU6801. Phase 1 implements
 an overlay `/sbin/procd` pass-through probe. The eventual goal is an early,
 recoverable boot into our own OpenWrt kernel and root filesystem.
 
-Current version: `0.1.0-probe`, checkpoint tag `v0.1.0-probe`. The next full
-OpenWrt implementation sequence is in [the roadmap](docs/ROADMAP.md).
+Current development version: `0.2.0-inspect`. Eighteen host tests pass;
+device execution and reboot validation remain pending. The router still has
+the verified `v0.1.0-probe` baseline installed. See [inspection validation](docs/INSPECTION.md),
+[online handoff sources](docs/HANDOFF_SOURCES.md), and [the roadmap](docs/ROADMAP.md).
 
 The analyzed stock init mounts its overlay during preinit, then execs
 `/sbin/procd`. The real JIDU6801 R3.0.1 boot on 10 November 2026 confirmed
@@ -40,9 +42,9 @@ and the personalized local chat-restoration snapshot are ignored by Git.
 The sanitized device-session report and validation summary are tracked.
 
 The release delegates every stock invocation mode and argument to
-`/rom/sbin/procd`. When entered as PID 1, it records a volatile marker and
-preserves WDTFD. No kernel handoff, root switching, auto-reboot or raw flashing
-is implemented in this version.
+`/rom/sbin/procd`. When entered as PID 1, it preserves WDTFD and writes a
+volatile marker plus the private `/tmp/pyd1-early.txt` environment snapshot.
+No kernel handoff, root switching, auto-reboot or raw flashing is implemented.
 
 ## Layout
 

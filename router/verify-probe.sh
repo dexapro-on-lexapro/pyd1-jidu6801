@@ -2,13 +2,25 @@
 # Read-only verification after an actual host probe boot.
 set -eu
 STOCK=cbd00d8102c236d3f2ee2c56c159a9133f574477ef89efc80d2be5f4daf0a3d1
-PROBE=b527d59c261a6bc22ded8203ba2ee6b6b1e098bbcbca17591de5cf4dc5bb2876
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+BUNDLE=$(dirname "$DIR")
 hash() { sha256sum "$1" | awk '{print $1}'; }
+(cd "$BUNDLE" && sha256sum -c SHA256SUMS)
+PROBE=$(hash "$BUNDLE/bin/pyd1-probe")
+VERSION=$(jsonfilter -i "$BUNDLE/metadata.json" -e '@.version')
 cat /proc/sys/kernel/random/boot_id
 cat /proc/uptime
 cat /tmp/pyd1-probe.json
 [ "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.pid')" = 1 ]
 [ "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.ppid')" = 0 ]
+[ "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.version')" = "$VERSION" ]
+[ "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.mode')" = inspect ]
+[ "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.snapshot_status')" = complete ]
+[ "$(wc -c < /tmp/pyd1-early.txt | tr -d ' ')" = "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.snapshot_bytes')" ]
+[ "$(stat -c '%a' /tmp/pyd1-early.txt)" = 600 ]
+[ "$(stat -c '%u' /tmp/pyd1-early.txt)" = 0 ]
+grep -q "^PYD1 early environment version=$VERSION pid=1 ppid=0$" /tmp/pyd1-early.txt
+grep -q '^\[summary missing_or_failed=[0-9][0-9]* limited=0 ' /tmp/pyd1-early.txt
 [ "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.watchdog_fd')" = 3 ]
 [ "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.watchdog_preserved')" = true ]
 [ "$(hash /proc/1/exe)" = "$STOCK" ]
