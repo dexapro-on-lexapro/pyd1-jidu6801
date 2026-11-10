@@ -13,11 +13,10 @@ and loaded-driver state at this boundary still needs measurement.
 
 ## 1. Record the early environment, then continue stock
 
-Current checkpoint: 0.2.0-inspect implements this collection and passes 18 host
-tests. RAM staging and upgrade preflight passed with the current binary; device
-execution and reboot validation are pending because automatic approval review
-blocked the production sandbox run. The installed baseline is still v0.1.0-probe.
-See INSPECTION.md for the exact validation scope.
+Completed for `0.2.0-inspect` (`3ecd1fbef...`): 18 host tests, isolated PID
+namespace sandbox, two warm pass-through boots, stock rollback, and early
+snapshot collection all passed. See `INSPECTION.md` for exact findings and
+timing. Cold power cycles and custom-kernel handoff remain untested.
 
 Add a separately versioned inspection mode that records the mount layout,
 loaded modules, storage availability, memory reservations, CPUs and watchdog

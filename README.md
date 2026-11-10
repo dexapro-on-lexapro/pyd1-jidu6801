@@ -4,9 +4,11 @@ A small native PID 1 launcher project for the Jio JIDU6801. Phase 1 implements
 an overlay `/sbin/procd` pass-through probe. The eventual goal is an early,
 recoverable boot into our own OpenWrt kernel and root filesystem.
 
-Current development version: `0.2.0-inspect`. Eighteen host tests pass;
-device execution and reboot validation remain pending. The router still has
-the verified `v0.1.0-probe` baseline installed. See [inspection validation](docs/INSPECTION.md),
+Current version: `0.2.0-inspect` (installed and verified on JIDU6801 R3.0.1
+for PID 1 pass-through, early environment snapshot, watchdog retention,
+automatic LAN SSH, and stock rollback). Eighteen host tests pass. The
+immutable `v0.1.0-probe` baseline tag remains preserved. See
+[inspection validation](docs/INSPECTION.md),
 [online handoff sources](docs/HANDOFF_SOURCES.md), and [the roadmap](docs/ROADMAP.md).
 
 For a complete continuation record, read the

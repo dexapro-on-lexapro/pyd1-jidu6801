@@ -17,8 +17,7 @@ cat /tmp/pyd1-probe.json
 [ "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.mode')" = inspect ]
 [ "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.snapshot_status')" = complete ]
 [ "$(wc -c < /tmp/pyd1-early.txt | tr -d ' ')" = "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.snapshot_bytes')" ]
-[ "$(stat -c '%a' /tmp/pyd1-early.txt)" = 600 ]
-[ "$(stat -c '%u' /tmp/pyd1-early.txt)" = 0 ]
+ls -ldn /tmp/pyd1-early.txt | awk 'NR==1 {exit !($1 == "-rw-------" && $3 == "0")}'
 grep -q "^PYD1 early environment version=$VERSION pid=1 ppid=0$" /tmp/pyd1-early.txt
 grep -q '^\[summary missing_or_failed=[0-9][0-9]* limited=0 ' /tmp/pyd1-early.txt
 [ "$(jsonfilter -i /tmp/pyd1-probe.json -e '@.watchdog_fd')" = 3 ]
