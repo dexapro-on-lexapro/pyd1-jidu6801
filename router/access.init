@@ -1,0 +1,71 @@
+#!/bin/sh /etc/rc.common
+# Start the standard managed SSH service once the LAN address is available.
+START=99
+EXTRA_COMMANDS="wait_lan"
+PIDFILE=/var/run/pyd1-access-worker.pid
+LOG=/tmp/pyd1-access-worker.log
+
+start() {
+    [ "$(uci -q get dropbear.@dropbear[0].Interface)" = lan ] || return 1
+    [ "$(uci -q get dropbear.@dropbear[0].Port)" = 22 ] || return 1
+    [ "$(uci -q get dropbear.@dropbear[0].enable)" = 1 ] || return 1
+    if [ -r "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then return 0; fi
+    start-stop-daemon -S -b -m -p "$PIDFILE" -x /bin/sh -- \
+        /etc/rc.common /etc/init.d/pyd1-access wait_lan >> "$LOG" 2>&1
+}
+
+managed_running() {
+    ubus call service list '{"name":"dropbear"}' 2>/dev/null | \
+        jsonfilter -e '@.dropbear.instances.*.running' 2>/dev/null | grep -qx true
+}
+
+lan_listener() {
+    address=$(printf '%s\n' "$lan_ip" | awk -F. \
+        'NF == 4 {printf "%02X%02X%02X%02X", $4, $3, $2, $1}')
+    [ -n "$address" ] || return 1
+    awk -v address="$address:0016" \
+        '$2 == address && $4 == "0A" {found=1} END {exit !found}' /proc/net/tcp
+}
+
+wait_lan() {
+    exec >> "$LOG" 2>&1
+    . /lib/functions/network.sh
+    trap 'rm -f "$PIDFILE"' EXIT
+    printf 'worker entry uptime='; cut -d ' ' -f 1 /proc/uptime
+    attempt=0
+    stable=0
+    while [ "$attempt" -lt 90 ]; do
+        attempt=$((attempt + 1))
+        network_flush_cache
+        lan_ip=
+        if network_get_ipaddr lan_ip lan && [ -n "$lan_ip" ]; then
+            [ "$(uci -q get dropbear.@dropbear[0].Interface)" = lan ] || return 1
+            [ "$(uci -q get dropbear.@dropbear[0].Port)" = 22 ] || return 1
+            [ "$(uci -q get dropbear.@dropbear[0].enable)" = 1 ] || {
+                printf 'SSH enable setting changed; refusing to claim readiness\n'
+                return 1
+            }
+            if managed_running && lan_listener; then
+                stable=$((stable + 1))
+                if [ "$stable" = 1 ]; then
+                    printf 'Managed LAN %s:22 listener ready uptime=' "$lan_ip"
+                    cut -d ' ' -f 1 /proc/uptime
+                fi
+                if [ "$stable" -ge 30 ]; then
+                    printf 'Managed LAN SSH remained ready for 60 seconds\n'
+                    return 0
+                fi
+            else
+                stable=0
+                printf 'Starting managed LAN SSH attempt=%s uptime=' "$attempt"
+                cut -d ' ' -f 1 /proc/uptime
+                BOOT= /etc/init.d/dropbear start
+            fi
+        fi
+        sleep 2
+    done
+    printf 'Managed LAN SSH did not remain ready within the bounded window\n'
+    return 1
+}
+
+boot() { start; }

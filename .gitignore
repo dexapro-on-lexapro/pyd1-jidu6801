@@ -1,0 +1,7 @@
+/build/
+/dist/
+/device-evidence/
+__pycache__/
+*.pyc
+.DS_Store
+/docs/CONTEXT_RESTORED_2026-11-10.md
