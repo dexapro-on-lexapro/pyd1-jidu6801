@@ -49,11 +49,11 @@ slots or use ordinary sysupgrade against the authenticated stock boot target.
 
 ## 3. Stage and validate without jumping
 
-Integrate the actual handoff implementation's preparation step: validate image
-hashes, board identity, memory sizes/alignment, entry address and DTB placement.
-Match any stock-kernel module to Linux 5.4.225 and its real vendor build/config.
-Stage the payload in suitable RAM, report preparation results, release it, and
-continue stock. No general-purpose shell initializer substitutes for this test.
+Completed for Stage D (`src/stager.c`, `kmod/pyd1_stage/pyd1_stage.c` with
+bounds-checked `/proc/pyd1_stage_mem`, and `tests/test_stager.py`). Host tests
+(24/24) and live JIDU6801 staging + full SHA256/CRC32/zero-gap readback of the
+Stage C `AKoo7` payload (`total=0x2c053c2` at `run_phys=0x49400000`) passed,
+followed by clean `rmmod` and unchanged stock PID 1/watchdog. See `STAGE_D.md`.
 
 ## 4. One-shot early OpenWrt trial
 
