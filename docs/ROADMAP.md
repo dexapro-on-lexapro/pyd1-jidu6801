@@ -31,7 +31,13 @@ Do not infer a working handoff from chroot scripts or a matching version string.
 
 ## 2. Prepare a diagnostic OpenWrt kernel/initramfs
 
-Use a matching JIDU6801 board definition, kernel, DTB and initramfs, pinned to
+Completed for Stage B (`kmod/pyd1_stage/pyd1_stage.ko` matching stock 5.4.225
+`struct module` ABI and passing live load/unload up to `96 MiB` contiguous)
+and Stage C (`AKoo7` `820fbf4` + patches `0001`–`0004` diagnostic initramfs
+build verified offline: `Image`, plain CPIO `part1.bin`, and `handoff.dtb`,
+totalling ~`42.4 MiB`). See `STAGE_BC_BUILD.md` for pinned revisions and hashes.
+
+Original target guidance: use a matching JIDU6801 board definition, kernel, DTB and initramfs, pinned to
 specific source/build revisions. First boot needs a serial console, RAM root,
 watchdog handling and deterministic LAN management. Wi-Fi and ordinary routing
 can follow. Preserve per-device calibration, factory MACs and flash geometry.
