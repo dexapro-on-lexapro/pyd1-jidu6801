@@ -9,6 +9,10 @@ device execution and reboot validation remain pending. The router still has
 the verified `v0.1.0-probe` baseline installed. See [inspection validation](docs/INSPECTION.md),
 [online handoff sources](docs/HANDOFF_SOURCES.md), and [the roadmap](docs/ROADMAP.md).
 
+For a complete continuation record, read the
+[detailed agent handoff](docs/AGENT_HANDOFF_2026-11-10.md), including the failed
+SSH tests, verified baseline, execution blocker, source audit and staged plans.
+
 The analyzed stock init mounts its overlay during preinit, then execs
 `/sbin/procd`. The real JIDU6801 R3.0.1 boot on 10 November 2026 confirmed
 that the overlay launcher receives host PID 1, preserves watchdog FD 3, and
