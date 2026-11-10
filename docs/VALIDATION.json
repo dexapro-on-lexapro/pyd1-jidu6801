@@ -56,5 +56,11 @@
   "device_session_report": "docs/INSPECTION.md",
   "zig_version": "0.17.0",
   "preflight_bundle_sha256": "70e8a57632890f5aec10ff10a384e50af68a8b014da97200d2b0f5112c229e98",
-  "final_checkpoint_bundle_staged": false
+  "final_checkpoint_bundle_staged": false,
+  "clean_tracked_source_build_verified": true,
+  "clean_source_build_commit": "b5d78f7eb088d4d4cbfb4295292afed5c9b03201",
+  "clean_build_binary_matches_checkpoint": true,
+  "clean_build_archive_matches_checkpoint": true,
+  "sandbox_helpers_reproducible": true,
+  "archive_sha256": "b0f138e52d029c0c7d8359fd00cf7fe4772381c3e18bb65fd85651504d20c79b"
 }
