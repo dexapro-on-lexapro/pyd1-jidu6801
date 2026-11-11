@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **First full, stable boot of the target OpenWrt build from a stock,
+  secure-boot-locked JIDU6801 via RAM handoff** (trial 3, WiFi modules
+  stripped from the initramfs): real networking, DHCP, DNS, SSH, LuCI, 3 of
+  4 CPUs online, ~17 minutes of stable uptime. This is the project's actual
+  milestone. The one CPU that didn't come up is fully explained (not a new
+  problem — see the device-session doc) and likely fixable via the
+  already-present `park_cpu0_off` module param.
+- Narrowed the remaining WiFi-driver blocker through two further live
+  trials with the full fire sequence unchanged: zeroing the WiFi
+  co-processor's shared DRAM regions before firing produced an identical
+  crash (disproves "stale shared-memory content"); instrumenting the
+  driver's own hardware bring-up sequence with explicit logging showed it
+  completes with full success every time (disproves "hardware bring-up
+  fails silently"). Leading open hypothesis: a secure-world (ATF/BL31)
+  dependency outside what this project's non-secure-only jump can reach.
+  Full record: `docs/DEVICE_SESSION_2026-11-11_STAGE_E_WIFI_INVESTIGATION.md`.
+- Added `src/memzero.c` (`pyd1-memzero`): reads or zeroes an arbitrary
+  physical memory range via `mmap`'d `/dev/mem`, needed because plain
+  `read`/`write` on `/dev/mem` fails for `no-map` reserved-memory regions.
+- Added `mt76-patches/999-pyd1-debug-wmac-logging.patch`: two `dev_err()`
+  calls added to the Stage C build's `mt76` driver source, used for the
+  trial above. Not part of this repo's own build; applies to the separate
+  OpenWrt tree on the `kaveri` build host. See `mt76-patches/README.md`.
+
 - **First confirmed cross-kernel jump.** Retried the Stage E kernel handoff
   (11 Nov 2026) with the `psci_cpu_off()` fix below, live. CPU3 executed the
   stub and booted an independent second kernel (6.18.52, built from the

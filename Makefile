@@ -7,7 +7,7 @@ export ZIG_LOCAL_CACHE_DIR := $(CURDIR)/build/zig-local-cache
 export PYTHONPYCACHEPREFIX := $(CURDIR)/build/pycache
 
 .PHONY: all test package sandbox clean
-all: build/pyd1-probe build/pyd1-stage build/pyd1-trial
+all: build/pyd1-probe build/pyd1-stage build/pyd1-trial build/pyd1-memzero
 
 build:
 	mkdir -p build
@@ -19,6 +19,9 @@ build/pyd1-stage: src/stager.c Makefile | build
 	$(ZIG) cc -target aarch64-linux-musl -static -s -fstack-protector-strong $(CFLAGS) -o $@ $<
 
 build/pyd1-trial: src/trial.c Makefile | build
+	$(ZIG) cc -target aarch64-linux-musl -static -s -fstack-protector-strong $(CFLAGS) -o $@ $<
+
+build/pyd1-memzero: src/memzero.c Makefile | build
 	$(ZIG) cc -target aarch64-linux-musl -static -s -fstack-protector-strong $(CFLAGS) -o $@ $<
 
 build/pyd1-test: src/launcher.c Makefile | build

@@ -70,6 +70,12 @@ No kernel handoff, root switching, auto-reboot or raw flashing is implemented.
   jump to a second kernel in RAM). `src/trial.c` (`pyd1-trial`) is its
   durable one-shot arm/consume fire latch, built like the other router
   binaries via `make build/pyd1-trial`.
+- `src/memzero.c` (`pyd1-memzero`): reads or zeroes a physical memory range
+  via `mmap`'d `/dev/mem`, for regions plain `read`/`write` on `/dev/mem`
+  can't reach (`no-map` reserved memory). Built via `make build/pyd1-memzero`.
+- `mt76-patches/`: diagnostic patches for the separate `mt76` driver source
+  on the jump-target OpenWrt build (not part of this repo's own build —
+  see `mt76-patches/README.md`).
 - `tests/`: process and watchdog-descriptor verification.
 - `tools/package.py`: ELF validation and reproducible packaging.
 - `docs/DEPLOYMENT.md`: staged live-device procedure and recovery limitations.
