@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- **First confirmed cross-kernel jump.** Retried the Stage E kernel handoff
+  (11 Nov 2026) with the `psci_cpu_off()` fix below, live. CPU3 executed the
+  stub and booted an independent second kernel (6.18.52, built from the
+  Stage C AKoo7-based OpenWrt tree) that ran its own `init`/`procd`/ethernet/
+  module-loading for ~18 seconds before oopsing in the MT76/MT7915 WiFi
+  driver during firmware bring-up (`Could not release semaphore` →
+  `mt7915_mac_reset_work` → null/read-only write) — captured via the new
+  kernel's own kmsg dumper into the same `ramoops` carveout, read back after
+  the device self-recovered to stock without a manual reset. The handoff
+  mechanism itself (`CPU_ON`, the stub, staging) is now demonstrated
+  working; the remaining issue is WiFi-driver firmware handoff, not the
+  jump. Added `src/trial.c` (`pyd1-trial`, a durable one-shot arm/consume
+  latch guarding against an accidental repeat fire of the same payload) and
+  its host tests. Full record, open questions, and suggested next step:
+  `docs/DEVICE_SESSION_2026-11-11_STAGE_E_RETRY.md`.
+- Fixed a likely root cause of the earlier Stage E trial's silent, un-
+  recoverable hang: `kmod/pyd1_handoff/pyd1_handoff_main.c` called the
+  kernel's internal `psci_cpu_off()` directly via a raw function pointer, on
+  CPU0, outside the hotplug machinery that function assumes is already set
+  up. Removed that call path outright; CPU0 now just parks in `WFI` after a
+  confirmed `CPU_ON`, with an explicit raw-PSCI-SMC `CPU_OFF` attempt
+  available but off by default. Added explicit logging of the `CPU_ON`
+  return code on both outcomes (previously only logged on failure, leaving
+  that trial's evidence ambiguous). This was committed untested first, then
+  verified live as described above.
+
 - Added `router/backup-listener.sh`: a standalone, RAM-only second SSH
   listener (port 2222), meant to be started before any operation that could
   affect the primary port-22 Dropbear listener. Reuses the existing RSA

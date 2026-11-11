@@ -62,6 +62,14 @@ No kernel handoff, root switching, auto-reboot or raw flashing is implemented.
 - `router/backup-listener.sh`: standalone, RAM-only second SSH listener on
   port 2222, started before any operation that could affect the primary
   port-22 listener. See `docs/DEVICE_SESSION_2026-11-11.md`.
+- `router/read-handoff-log.sh`: read-only, dumps `/sys/fs/pstore/*` and the
+  `/overlay/pyd1` trial-state latch in one place after a reset. The only
+  post-mortem available with no live UART; see
+  `docs/DEVICE_SESSION_2026-11-11_STAGE_E_RETRY.md` for what it caught.
+- `kmod/pyd1_handoff/`: the Stage E kernel-handoff module (`CPU_ON`-based
+  jump to a second kernel in RAM). `src/trial.c` (`pyd1-trial`) is its
+  durable one-shot arm/consume fire latch, built like the other router
+  binaries via `make build/pyd1-trial`.
 - `tests/`: process and watchdog-descriptor verification.
 - `tools/package.py`: ELF validation and reproducible packaging.
 - `docs/DEPLOYMENT.md`: staged live-device procedure and recovery limitations.
