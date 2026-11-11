@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Added `router/backup-listener.sh`: a standalone, RAM-only second SSH
+  listener (port 2222), meant to be started before any operation that could
+  affect the primary port-22 Dropbear listener. Reuses the existing RSA
+  host key so its fingerprint can be checked against the one already
+  pinned for port 22. Developed and exercised live on 11 November 2026
+  during a real recovery: a targeted `kill` of the old unmanaged listener
+  left port 22 briefly down (`Connection refused`) before the managed
+  instance was brought up; the backup listener provided independent access
+  throughout and was used to restart the managed service. See
+  `docs/DEVICE_SESSION_2026-11-11.md`.
+- Re-verified and reinstalled the `v0.1.0-probe` baseline on the device
+  after a reset (host key and state fully regenerated); re-neutralized
+  `jHealthCheck` via `router/manage.sh prepare-access`. Takes effect on the
+  next boot; no reboot was performed in this session.
+
 ## 0.1.0-probe — 2026-11-10
 
 First Git checkpoint of the native JIDU6801 PID 1 pass-through launcher.
