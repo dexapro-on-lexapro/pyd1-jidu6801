@@ -312,17 +312,34 @@ monitor before trusting it.
   `make build/pyd1-stage` (aarch64 target) and `build/pyd1-stage-host`
   (host, for quick local testing without touching the device).
 
-## 6. Not yet done
+## 6. Automated/unattended fire: done and validated
 
-- The persisted autofire launcher (`router/autofire.init`) was **not**
-  updated to emit the new 6-field `go` command for a two-region fire --
-  every fire in this document was done manually via SSH. Updating it to
-  parse `pyd1-stage`'s now-possibly-6-field layout output and build the
-  matching `go` command is a real remaining task before this payload could
-  run through the same automated/unattended path validated earlier.
+`router/autofire.init` has since been updated (and committed, `a1cf251`) to
+parse the new `initrd_pa`/`initrd_len` layout fields and fire the 6-field
+`go` command. The persisted payload volume (`ubi2`'s `pyd1-payload`) was
+replaced in place (files swapped on the existing, already-right-sized UBIFS
+volume -- no need to rebuild/resize it, the new 60.5 MB payload fits
+comfortably in the existing ~81 MB volume) with the final working build
+(WiFi + full USB tethering stack) from §4, hash-verified identical after
+copy. The persisted tool binaries at `/etc/pyd1/` (`pyd1-stage`,
+`pyd1_handoff.ko`) were updated to the final fixed versions from this
+document.
+
+**Validated on real hardware, kill-switch flipped on, fully unattended,
+zero manual intervention**: two consecutive automated cold-boot jumps into
+this new build, 78s and 135s respectively. Both confirmed via `uname -a`/
+`dmesg` to be the real new kernel with WiFi (`mt798x-wmac` loading real
+firmware) and the complete USB-net stack (`rndis_host`, `ipheth`,
+`qmi_wwan`, etc.) all present and loaded, no new errors. Kill-switch then
+turned back off (same technique as before: mount stock's `rootfs_data` from
+inside the running new kernel, delete the flag file, reboot) and confirmed
+device is back to a clean, known stock state.
+
+## 7. Not yet done
+
 - The actual safe-size threshold for Bug 1 (between 27.3 MB and 52 MB) was
   never precisely bounded -- only shown to be crossed somewhere in that
   range.
-- `max_chunks=45`'s margin was validated once, under one specific uptime/
-  fragmentation state. It has not been stress-tested across many boots or
-  longer uptimes.
+- `max_chunks=45`'s margin has now been validated across a few real
+  boots/fires (including the two consecutive automated ones above), but
+  not stress-tested across many boots or longer uptimes.
