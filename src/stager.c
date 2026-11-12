@@ -12,7 +12,10 @@
 #include <unistd.h>
 
 #define ALIGN_2M (2ULL * 1024ULL * 1024ULL)
-#define MAX_FILE_SIZE (64ULL * 1024ULL * 1024ULL)
+/* Raised from 64 MiB once initrds grew past it; kept well under the
+ * kernel module's own MAX_CHUNKS*4MiB ceiling (320 MiB) as a sanity bound,
+ * not because this value is itself load-bearing anywhere else. */
+#define MAX_FILE_SIZE (256ULL * 1024ULL * 1024ULL)
 #define MAX_DTB_SIZE (2ULL * 1024ULL * 1024ULL)
 #define IO_BUF_SIZE (64U * 1024U)
 #define FDT_MAGIC 0xd00dfeedU
@@ -523,7 +526,8 @@ static int check_board_release(const char *path, const char *expected_substr) {
     return 0;
 }
 
-static int read_stage_info(const char *path, uint64_t *run_pa, uint64_t *run_size) {
+static int read_stage_info(const char *path, uint64_t *run_pa, uint64_t *run_size,
+                            uint64_t *run2_pa, uint64_t *run2_size) {
     FILE *f = fopen(path, "r");
     if (!f) {
         fprintf(stderr, "open %s: %s\n", path, strerror(errno));
@@ -531,16 +535,23 @@ static int read_stage_info(const char *path, uint64_t *run_pa, uint64_t *run_siz
     }
     char line[256];
     int got = 0;
+    *run2_pa = 0;
+    *run2_size = 0;
     while (fgets(line, sizeof(line), f)) {
         unsigned long long v = 0;
         if (sscanf(line, "run_phys : 0x%llx", &v) == 1) { *run_pa = v; got |= 1; }
         if (sscanf(line, "run_size : 0x%llx", &v) == 1) { *run_size = v; got |= 2; }
+        if (sscanf(line, "run2_phys      : 0x%llx", &v) == 1) { *run2_pa = v; got |= 4; }
+        if (sscanf(line, "run2_size      : 0x%llx", &v) == 1) { *run2_size = v; got |= 8; }
     }
     fclose(f);
-    if (got != 3) {
+    if ((got & 3) != 3) {
         fprintf(stderr, "failed to parse run_phys/run_size from %s\n", path);
         return -1;
     }
+    /* run2 fields are optional in older module versions / absent runs; a
+     * module that doesn't report them at all just leaves run2_pa/run2_size
+     * at 0, same as "no second region available this boot". */
     return 0;
 }
 
@@ -713,7 +724,8 @@ static void usage(void) {
         "  --initrd <path>         uncompressed cpio initramfs\n"
         "  --manifest <path>       key=value manifest with expected board/len/sha256\n"
         "  --stage-info <path>     default /proc/pyd1_stage\n"
-        "  --stage-mem <path>      default /proc/pyd1_stage_mem\n"
+        "  --stage-mem <path>      default /proc/pyd1_stage_mem (Image+DTB region, run1)\n"
+        "  --stage-mem2 <path>     default /proc/pyd1_stage_mem2 (initrd region, run2)\n"
         "  --board-release <path>  default /rom/etc/openwrt_release\n");
 }
 
@@ -731,6 +743,7 @@ int main(int argc, char **argv) {
     const char *image_path = NULL, *initrd_path = NULL, *dtb_path = NULL, *manifest_path = NULL;
     const char *stage_info_path = "/proc/pyd1_stage";
     const char *stage_mem_path = "/proc/pyd1_stage_mem";
+    const char *stage_mem2_path = "/proc/pyd1_stage_mem2";
     const char *board_release_path = "/rom/etc/openwrt_release";
 
     for (int i = 2; i < argc; ++i) {
@@ -740,6 +753,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--manifest") == 0 && i + 1 < argc) manifest_path = argv[++i];
         else if (strcmp(argv[i], "--stage-info") == 0 && i + 1 < argc) stage_info_path = argv[++i];
         else if (strcmp(argv[i], "--stage-mem") == 0 && i + 1 < argc) stage_mem_path = argv[++i];
+        else if (strcmp(argv[i], "--stage-mem2") == 0 && i + 1 < argc) stage_mem2_path = argv[++i];
         else if (strcmp(argv[i], "--board-release") == 0 && i + 1 < argc) board_release_path = argv[++i];
         else {
             fprintf(stderr, "unknown or incomplete argument: %s\n", argv[i]);
@@ -828,39 +842,96 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    uint64_t run_pa = 0, run_size = 0;
-    if (read_stage_info(stage_info_path, &run_pa, &run_size) < 0 || check_phys_window(run_pa, run_size) < 0) {
+    uint64_t run_pa = 0, run_size = 0, run2_pa = 0, run2_size = 0;
+    if (read_stage_info(stage_info_path, &run_pa, &run_size, &run2_pa, &run2_size) < 0 ||
+        check_phys_window(run_pa, run_size) < 0) {
         free(dtb_buf);
         return 1;
     }
 
-    uint64_t img_slot_size = 0, initrd_off = 0, initrd_slot_size = 0, dtb_off = 0;
+    /*
+     * Two-region layout: run1 (run_pa/run_size) holds Image+DTB only, never
+     * the initrd. If an initrd is given, it goes entirely in the separate
+     * run2 region instead -- the arm64 boot protocol doesn't require the
+     * initrd to be physically adjacent to the kernel at all; only the DTB's
+     * own /chosen/linux,initrd-start+end properties need to be correct,
+     * and those can point anywhere in RAM. This matters once an initrd is
+     * larger than any one contiguous span this allocator can reliably find
+     * (see kmod/pyd1_handoff's find_contiguous_run()): splitting the much
+     * smaller Image+DTB into their own easy-to-find span, and giving the
+     * large initrd a full separate span to itself, succeeds in cases where
+     * forcing everything into one combined span would not.
+     */
+    /*
+     * The kernel module reports run1/run2 purely by size (run1 >= run2); it
+     * has no idea which one we'll want for what. Image+DTB only needs a few
+     * MiB; an initrd can be much bigger than either -- whichever of the two
+     * found regions happens to be the larger one on a given boot is not
+     * reliably run1, so pick by fit, not by which the module happened to
+     * call "first".
+     */
+    bool use_run2_for_initrd = initrd_path != NULL;
+    bool regions_swapped = false;
+    uint64_t img_slot_size = 0, dtb_off = 0;
     if (align_up_2m(img_footprint, &img_slot_size) < 0) { free(dtb_buf); return 1; }
-    if (initrd_path) {
-        initrd_off = img_slot_size;
-        if (align_up_2m(initrd_dig.len, &initrd_slot_size) < 0 ||
-            initrd_off > UINT64_MAX - initrd_slot_size) {
+    uint64_t run1_need = img_slot_size + dtb_dig.len;
+
+    if (use_run2_for_initrd) {
+        if (run2_pa == 0 || run2_size == 0) {
+            fprintf(stderr, "initrd given but no second contiguous region (run2) is available this boot\n");
             free(dtb_buf);
             return 1;
         }
-        dtb_off = initrd_off + initrd_slot_size;
-    } else {
-        dtb_off = img_slot_size;
+        bool fits_as_is = run_size >= run1_need && run2_size >= initrd_dig.len;
+        bool fits_swapped = run2_size >= run1_need && run_size >= initrd_dig.len;
+        if (!fits_as_is && fits_swapped) {
+            uint64_t t_pa = run_pa, t_size = run_size;
+            run_pa = run2_pa; run_size = run2_size;
+            run2_pa = t_pa; run2_size = t_size;
+            /*
+             * This only relabels which physical span plays which role for
+             * the sizing/DTB-patching math above and below. The kernel
+             * module's /proc/pyd1_stage_mem is hardwired to its own run1
+             * (the physically larger span) and _mem2 to its run2,
+             * independent of this relabeling -- so whichever content now
+             * belongs in the physically-larger span must be written
+             * through stage_mem_path (not stage_mem2_path), and vice
+             * versa. regions_swapped tracks that for the write step.
+             */
+            regions_swapped = true;
+        } else if (!fits_as_is && !fits_swapped) {
+            fprintf(stderr,
+                    "neither region arrangement fits: need >=0x%" PRIx64 " for Image+DTB and >=0x%"
+                    PRIx64 " for initrd; have run1=0x%" PRIx64 " run2=0x%" PRIx64 "\n",
+                    run1_need, initrd_dig.len, run_size, run2_size);
+            free(dtb_buf);
+            return 1;
+        }
     }
+    if (use_run2_for_initrd && check_phys_window(run2_pa, run2_size) < 0) {
+        free(dtb_buf);
+        return 1;
+    }
+
+    dtb_off = img_slot_size;
     if (dtb_off > run_size || dtb_dig.len > run_size - dtb_off) {
-        fprintf(stderr, "payload requires 0x%" PRIx64 " bytes, exceeds run_size 0x%" PRIx64 "\n",
+        fprintf(stderr, "run1 payload requires 0x%" PRIx64 " bytes, exceeds run_size 0x%" PRIx64 "\n",
                 dtb_off + dtb_dig.len, run_size);
         free(dtb_buf);
         return 1;
     }
 
     uint64_t image_pa = run_pa;
-    uint64_t initrd_pa = initrd_path ? (run_pa + initrd_off) : 0;
+    uint64_t initrd_pa = use_run2_for_initrd ? run2_pa : 0;
     uint64_t dtb_pa = run_pa + dtb_off;
     uint64_t total_len = dtb_off + dtb_dig.len;
 
     printf("layout: run_pa=0x%" PRIx64 " run_size=0x%" PRIx64 " total=0x%" PRIx64 "\n",
            run_pa, run_size, total_len);
+    if (use_run2_for_initrd) {
+        printf("layout: run2_pa=0x%" PRIx64 " run2_size=0x%" PRIx64 " initrd_len=0x%" PRIx64 "\n",
+               run2_pa, run2_size, initrd_dig.len);
+    }
     printf("layout: image_pa=0x%" PRIx64 " initrd_pa=0x%" PRIx64 " dtb_pa=0x%" PRIx64 "\n",
            image_pa, initrd_pa, dtb_pa);
 
@@ -884,39 +955,57 @@ int main(int argc, char **argv) {
         patched_dtb_crc = ~crc32_update(0xffffffffU, dtb_buf, dtb_len);
     }
 
-    int mem_fd = open(stage_mem_path, O_RDWR);
+    /*
+     * image_mem_path/initrd_mem_path pick the proc file that actually
+     * corresponds, at the kernel level, to whichever physical span now
+     * holds each content -- see the regions_swapped comment above.
+     * Without a swap: Image+DTB go through stage_mem_path (kernel's run1)
+     * and initrd through stage_mem2_path (kernel's run2), as originally.
+     * With a swap: those are reversed, because relabeling run_pa/run2_pa
+     * in this process's own variables did not change which proc file the
+     * kernel module itself hands out for which physical span.
+     */
+    const char *image_mem_path = regions_swapped ? stage_mem2_path : stage_mem_path;
+    const char *initrd_mem_path = regions_swapped ? stage_mem_path : stage_mem2_path;
+
+    int mem_fd = open(image_mem_path, O_RDWR);
     if (mem_fd < 0) {
-        fprintf(stderr, "open %s: %s\n", stage_mem_path, strerror(errno));
+        fprintf(stderr, "open %s: %s\n", image_mem_path, strerror(errno));
         free(dtb_buf);
         return 1;
+    }
+    int mem2_fd = -1;
+    if (use_run2_for_initrd) {
+        mem2_fd = open(initrd_mem_path, O_RDWR);
+        if (mem2_fd < 0) {
+            fprintf(stderr, "open %s: %s\n", initrd_mem_path, strerror(errno));
+            close(mem_fd);
+            free(dtb_buf);
+            return 1;
+        }
     }
 
     int rc = 1;
     if (stream_file_to_mem(image_path, mem_fd, 0, img_dig.len) < 0) goto out;
-    if (initrd_path) {
-        if (zero_mem_range(mem_fd, img_dig.len, initrd_off - img_dig.len) < 0) goto out;
-        if (stream_file_to_mem(initrd_path, mem_fd, initrd_off, initrd_dig.len) < 0) goto out;
-        if (zero_mem_range(mem_fd, initrd_off + initrd_dig.len, dtb_off - (initrd_off + initrd_dig.len)) < 0) goto out;
-    } else {
-        if (zero_mem_range(mem_fd, img_dig.len, dtb_off - img_dig.len) < 0) goto out;
-    }
+    if (zero_mem_range(mem_fd, img_dig.len, dtb_off - img_dig.len) < 0) goto out;
     if (pwrite_all(mem_fd, dtb_buf, dtb_len, (off_t)dtb_off) < 0) goto out;
+    if (use_run2_for_initrd) {
+        if (stream_file_to_mem(initrd_path, mem2_fd, 0, initrd_dig.len) < 0) goto out;
+    }
 
     if (verify_mem_part(mem_fd, 0, img_dig.len, img_dig.sha256, img_dig.crc32, "Image") < 0) goto out;
-    if (initrd_path) {
-        if (verify_mem_zero_gap(mem_fd, img_dig.len, initrd_off - img_dig.len, "gap1") < 0) goto out;
-        if (verify_mem_part(mem_fd, initrd_off, initrd_dig.len, initrd_dig.sha256, initrd_dig.crc32, "initrd") < 0) goto out;
-        if (verify_mem_zero_gap(mem_fd, initrd_off + initrd_dig.len, dtb_off - (initrd_off + initrd_dig.len), "gap2") < 0) goto out;
-    } else {
-        if (verify_mem_zero_gap(mem_fd, img_dig.len, dtb_off - img_dig.len, "gap1") < 0) goto out;
-    }
+    if (verify_mem_zero_gap(mem_fd, img_dig.len, dtb_off - img_dig.len, "gap1") < 0) goto out;
     if (verify_mem_part(mem_fd, dtb_off, dtb_dig.len, patched_dtb_sha, patched_dtb_crc, "dtb") < 0) goto out;
+    if (use_run2_for_initrd) {
+        if (verify_mem_part(mem2_fd, 0, initrd_dig.len, initrd_dig.sha256, initrd_dig.crc32, "initrd") < 0) goto out;
+    }
 
     printf("stage: readback SHA256/CRC32 and zero-gap checks PASSED (no jump executed)\n");
     printf("stage: patched_dtb sha256=%s crc32=%08x\n", patched_dtb_sha, patched_dtb_crc);
     rc = 0;
 
 out:
+    if (mem2_fd >= 0) close(mem2_fd);
     close(mem_fd);
     free(dtb_buf);
     return rc;
