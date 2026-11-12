@@ -90,8 +90,19 @@ run() {
     image_pa=$(echo "$layout" | sed -n 's/.*image_pa=0x\([0-9a-f]*\).*/\1/p')
     dtb_pa=$(echo "$layout"   | sed -n 's/.*dtb_pa=0x\([0-9a-f]*\).*/\1/p')
     total=$(echo "$layout"    | sed -n 's/.*total=0x\([0-9a-f]*\).*/\1/p')
+    # Two-region fields: present whenever an initrd is given (always, here)
+    # and a second contiguous span was actually available this boot. See
+    # kmod/pyd1_handoff and src/stager.c -- the initrd does not need to be
+    # physically adjacent to the kernel Image, only the DTB's own
+    # linux,initrd-start/end need to be correct, so it gets a separate span.
+    initrd_pa=$(echo "$layout" | sed -n 's/.*initrd_pa=0x\([0-9a-f]*\).*/\1/p')
+    initrd_len=$(echo "$layout" | sed -n 's/.*initrd_len=0x\([0-9a-f]*\).*/\1/p')
     if [ -z "$image_pa" ] || [ -z "$dtb_pa" ] || [ -z "$total" ]; then
         log 'ABORT: could not parse layout output'
+        return 1
+    fi
+    if [ -z "$initrd_pa" ] || [ -z "$initrd_len" ]; then
+        log 'ABORT: could not parse two-region (initrd_pa/initrd_len) layout fields'
         return 1
     fi
 
@@ -113,8 +124,8 @@ run() {
     log 'offlining CPU1-3'
     for c in 1 2 3; do echo 0 > "/sys/devices/system/cpu/cpu$c/online"; done
 
-    log "FIRING go 3 $image_pa $dtb_pa $total"
-    printf 'go 3 %s %s %s' "$image_pa" "$dtb_pa" "$total" > /proc/pyd1_go
+    log "FIRING go 3 $image_pa $dtb_pa $total $initrd_pa $initrd_len"
+    printf 'go 3 %s %s %s %s %s' "$image_pa" "$dtb_pa" "$total" "$initrd_pa" "$initrd_len" > /proc/pyd1_go
     log 'go write returned (unexpected on success -- jump should not return control)'
 }
 
