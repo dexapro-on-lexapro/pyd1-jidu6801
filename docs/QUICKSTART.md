@@ -6,9 +6,11 @@ includes the PYD1 tools and the matching OpenWrt images. At least 520 free
 eraseblocks are needed in the `ubi2` container to create its dedicated
 volume. An existing volume's contents are preserved.
 
-1. Verify the installer archive's published SHA-256 on your computer. Copy
-   the archive to `/tmp` on the router using the root access you already
-   have. Keep the router on a private wired LAN during setup.
+1. Download the installer archive and its SHA-256 file from the GitHub
+   prerelease. Verify the archive on your computer, then copy it to `/tmp`
+   on the router using the root access you already have. Keep the router on
+   a private wired LAN during setup.
+   [Installer and checksum](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/releases/tag/pyd1-openwrt-25.12.6-preview.1)
 2. From the router's stock root shell, extract the archive and run the installer.
 
    ```sh

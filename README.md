@@ -9,8 +9,9 @@ firmware available for recovery.
 The one-script installer is for a **JIDU6801 running stock R3.0.1 with an
 existing root shell**. The bundle includes the PYD1 tools. The installer
 checks the firmware and available NAND space, then attempts a first boot
-and checks the result before enabling automatic startup. See the
-[quick-start and bundle build instructions](docs/QUICKSTART.md).
+and checks the result before enabling automatic startup.
+[Download the installer and checksum](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/releases/tag/pyd1-openwrt-25.12.6-preview.1) ·
+[Quick-start and bundle build instructions](docs/QUICKSTART.md)
 
 ## Validation
 
