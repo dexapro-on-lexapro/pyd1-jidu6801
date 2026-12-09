@@ -4,14 +4,28 @@ PYD1 runs OpenWrt 25.12.6 on the Jio JIDU6801 with a NAND-backed root and
 writable overlay. It starts after the stock boot chain and keeps stock
 firmware available for recovery.
 
-## Install
+## Installation
 
-The one-script installer is for a **JIDU6801 running stock R3.0.1 with an
-existing root shell**. The bundle includes the PYD1 tools. The installer
-checks the firmware and available NAND space, then attempts a first boot
-and checks the result before enabling automatic startup.
-[Download the installer and checksum](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/releases/tag/pyd1-openwrt-25.12.6-preview.1) ·
-[Quick-start and bundle build instructions](docs/QUICKSTART.md)
+Requires a **stock JIDU6801 R3.0.1 with root shell access**. PYD1 is included
+in the installer bundle.
+
+> [!CAUTION]
+> The complete installer is untested on fresh stock hardware. The NAND
+> image has passed a warm reboot on a prepared R3.0.1 unit.
+
+1. Download the installer archive and SHA-256 file. Verify the archive and
+   copy it to `/tmp` on the router. [GitHub prerelease](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/releases/tag/pyd1-openwrt-25.12.6-preview.1)
+2. Run these commands from the router's stock root shell.
+
+   ```sh
+   cd /tmp
+   tar -xzf pyd1-jidu6801-openwrt-25.12.6-stock.tar.gz
+   sh pyd1-install/install-stock.sh
+   ```
+
+3. After reboot, open LuCI and set a root password. [LuCI](http://192.168.1.1/cgi-bin/luci/)
+
+See the [quick-start guide](docs/QUICKSTART.md) for storage requirements and recovery.
 
 ## Validation
 
@@ -77,47 +91,6 @@ The packaged probe delegates every stock invocation mode and argument to
 `/rom/sbin/procd`. When entered as PID 1, it preserves WDTFD and writes a
 volatile marker plus the private `/tmp/pyd1-early.txt` environment snapshot.
 The later kernel handoff is driven by a separate, opt-in stock init service.
-
-## Layout
-
-- `src/launcher.c`: production launcher plus compile-time host-test seams.
-- `router/inspect.sh`: read-only device inventory.
-- `router/manage.sh`: guarded preflight, overlay installation and stock restore.
-- `router/install-stock.sh`: installer entry point for a stock R3.0.1 root shell.
-- `router/dropbear.init`, `router/access.init`: reviewed persistent LAN SSH setup.
-- `router/verify-probe.sh`: read-only checks after a real host probe boot.
-- `router/autofire.init`: opt-in launch of the verified RAM payload.
-- `router/backup-listener.sh`: standalone, RAM-only second SSH listener on
-  port 2222, started before any operation that could affect the primary
-  port-22 listener. See `docs/DEVICE_SESSION_2026-11-11.md`.
-- `router/read-handoff-log.sh`: read-only, dumps `/sys/fs/pstore/*` and the
-  `/overlay/pyd1` trial-state latch in one place after a reset. The only
-  post-mortem available with no live UART; see
-  `docs/DEVICE_SESSION_2026-11-11_STAGE_E_RETRY.md` for what it caught.
-- `kmod/pyd1_handoff/`: the Stage E kernel-handoff module (`CPU_ON`-based
-  jump to a second kernel in RAM). `src/trial.c` (`pyd1-trial`) is its
-  durable one-shot arm/consume fire latch, built like the other router
-  binaries via `make build/pyd1-trial`.
-- `src/memzero.c` (`pyd1-memzero`): reads or zeroes a physical memory range
-  via `mmap`'d `/dev/mem`, for regions plain `read`/`write` on `/dev/mem`
-  can't reach (`no-map` reserved memory). Built via `make build/pyd1-memzero`.
-- `mt76-patches/`: diagnostic patches for the separate `mt76` driver source
-  on the jump-target OpenWrt build (not part of this repo's own build —
-  see `mt76-patches/README.md`).
-- `tests/`: process and watchdog-descriptor verification.
-- `tools/package.py`: ELF validation and reproducible packaging.
-- `docs/DEPLOYMENT.md`: staged live-device procedure and recovery limitations.
-- `docs/EVIDENCE.md`: reference binaries and the observed init path.
-- `dist/`: generated installation archive and checksum; not committed.
-
-The installer deliberately targets only the binaries already analyzed. Hash
-checks distinguish a reviewed implementation from an unknown one; they are not
-an assertion that R2/R3 firmware requires a different overall architecture.
-
-The connected unit was identified on EN5 at 192.168.31.1. Production launcher
-and installer contain no router connection address. Device-session verification
-and host polling tools use the explicitly selected unit. SSH build servers can
-be used for later kernel/module builds once a server is explicitly selected.
 
 ## Credits
 
