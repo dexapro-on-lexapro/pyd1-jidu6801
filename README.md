@@ -1,17 +1,31 @@
 # PYD1
 
-PYD1 boots a custom OpenWrt kernel and userland after stock firmware starts on
-the Jio JIDU6801. On one R3.0.1 unit, the feature branch demonstrated two
-consecutive unattended cold boots of the final RAM-root payload, with Wi-Fi
-initialized and USB networking drivers loaded. The same unit now boots the
-Kaveri OpenWrt 25.12.6 payload with a NAND-backed root and writable overlay.
-Settings persistence passed an automatic warm reboot. Cold boot validation
-and recoverable updates remain on the roadmap.
-See the [Stage F hardware record](docs/STAGE_F_TWO_REGION_AND_PACKAGE_BUILD.md)
-and the [deployment and verification record](docs/DEPLOYMENT.md).
+PYD1 runs OpenWrt 25.12.6 on the Jio JIDU6801 with a NAND-backed root and
+writable overlay. It starts after the stock boot chain and keeps stock
+firmware available for recovery.
 
-For a stock JIDU6801 R3.0.1 with root shell access, see the
-[one-script installation guide](docs/QUICKSTART.md).
+## Install
+
+The one-script installer is for a **JIDU6801 running stock R3.0.1 with an
+existing root shell**. The bundle includes the PYD1 tools. The installer
+checks the firmware and available NAND space, then attempts a first boot
+and checks the result before enabling automatic startup. See the
+[quick-start and bundle build instructions](docs/QUICKSTART.md).
+
+## Validation
+
+- The NAND build booted on one prepared R3.0.1 unit. A committed setting and
+  the SSH host key survived an automatic warm reboot.
+- The fresh-stock installer passed simulated installation and confirmation
+  checks. An end-to-end run on a fresh stock unit and a cold power-cycle
+  test of the NAND installation are pending.
+- The earlier RAM build passed unattended cold boots with Wi-Fi and USB
+  networking drivers loaded. [Stage F hardware record](docs/STAGE_F_TWO_REGION_AND_PACKAGE_BUILD.md)
+
+See the [deployment and recovery record](docs/DEPLOYMENT.md) and
+[roadmap](docs/ROADMAP.md) for the remaining checks.
+
+## Earlier checkpoints
 
 The packaged `0.2.0-inspect` checkpoint is the PID 1 pass-through probe. It
 was verified on R3.0.1 for early environment capture, watchdog retention,
@@ -68,6 +82,7 @@ The later kernel handoff is driven by a separate, opt-in stock init service.
 - `src/launcher.c`: production launcher plus compile-time host-test seams.
 - `router/inspect.sh`: read-only device inventory.
 - `router/manage.sh`: guarded preflight, overlay installation and stock restore.
+- `router/install-stock.sh`: installer entry point for a stock R3.0.1 root shell.
 - `router/dropbear.init`, `router/access.init`: reviewed persistent LAN SSH setup.
 - `router/verify-probe.sh`: read-only checks after a real host probe boot.
 - `router/autofire.init`: opt-in launch of the verified RAM payload.
@@ -102,3 +117,23 @@ The connected unit was identified on EN5 at 192.168.31.1. Production launcher
 and installer contain no router connection address. Device-session verification
 and host polling tools use the explicitly selected unit. SSH build servers can
 be used for later kernel/module builds once a server is explicitly selected.
+
+## Credits
+
+- DeX maintains PYD1 and led the hardware validation of the two-region
+  handoff and NAND-backed installation. [PYD1 repository](https://github.com/dexapro-on-lexapro/pyd1-jidu6801)
+- AK Sharma (AKoo7) published the PSCI RAM handoff, staging tools, and
+  OpenWrt patches that formed the basis for the early PYD1 handoff.
+  [jidu_autoboot](https://github.com/AKoo7/jidu_autoboot/tree/126bad8e87ad0866c290b591d80c2542b32bdcf7)
+- Kamal Bura documented the JIDU6801 board and NAND layout and proposed
+  adding the model to the shared JIDU6J01 profile. [Hardware research](https://github.com/Kamalbura/jidu6801-research) · [OpenWrt draft PR #25468](https://github.com/openwrt/openwrt/pull/25468)
+- sh3ikh-faisal authored the upstream JIDU6101 board support used by this
+  build, and Hauke Mehrtens integrated it into OpenWrt.
+  [Upstream board support commit](https://github.com/openwrt/openwrt/commit/daaf5bc69b4dd1e919a8b9d271bb95354aa571b1)
+- The OpenWrt, Linux, and mt76 contributors provide the build system, kernel,
+  and MediaTek Wi-Fi driver. [OpenWrt](https://github.com/openwrt/openwrt) ·
+  [Linux](https://github.com/torvalds/linux) · [mt76](https://github.com/openwrt/mt76)
+
+See the [pinned source references](docs/HANDOFF_SOURCES.md) for versions and
+details. Co-author trailers in the commit history record Claude's assistance
+on the earlier handoff work. Codex assisted with the NAND build and installer.
