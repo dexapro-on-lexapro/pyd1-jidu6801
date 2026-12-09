@@ -7,26 +7,29 @@ and installer are on the
 
 ## Installation
 
-Requires a **stock JIDU6801 R3.0.1 with root shell access**. PYD1 is included
-in the installer bundle.
+Requires a **stock JIDU6801 with root shell access**. R3.0.1 goes straight
+to installation preflight. Other stock JIDU6801 releases continue if the
+handoff compatibility checks pass. If `ubi2` lacks space, the installer
+asks before permanently deleting a sole legacy `openwrt` volume.
 
 > [!CAUTION]
-> The complete installer is untested on fresh stock hardware. The NAND
-> image has passed a warm reboot on a prepared R3.0.1 unit.
+> The NAND image has passed a warm reboot on R3.0.1. Preview 2's new
+> compatibility and volume replacement paths still need a JIDU6801
+> hardware trial.
 
 1. Download the installer archive and SHA-256 file. Verify the archive and
-   copy it to `/tmp` on the router. [GitHub prerelease](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/releases/tag/pyd1-openwrt-25.12.6-preview.1)
+   copy it to `/tmp` on the router. [GitHub prerelease](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/releases/tag/pyd1-openwrt-25.12.6-preview.2)
 2. Run these commands from the router's stock root shell.
 
    ```sh
    cd /tmp
-   tar -xzf pyd1-jidu6801-openwrt-25.12.6-stock.tar.gz
+   tar -xzf pyd1-jidu6801-openwrt-25.12.6-stock-preview.2.tar.gz
    sh pyd1-install/install-stock.sh
    ```
 
 3. After reboot, open LuCI and set a root password. [LuCI](http://192.168.1.1/cgi-bin/luci/)
 
-See the [quick-start guide](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/blob/feature/early-environment/docs/QUICKSTART.md) for storage requirements and recovery.
+See the [quick-start guide](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/blob/pyd1-openwrt-25.12.6-preview.2/docs/QUICKSTART.md) for storage requirements, diagnostics, and recovery.
 
 ## Original PYD1 probe
 
