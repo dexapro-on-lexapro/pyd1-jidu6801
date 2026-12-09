@@ -10,10 +10,17 @@ EXPECTED_PROCD=cbd00d8102c236d3f2ee2c56c159a9133f574477ef89efc80d2be5f4daf0a3d1
 EXPECTED_INIT=274772c31b3ff4916806df4bd6984a8039ed001168c84651cdceb33efa94fd02
 EXPECTED_HEALTH=d762623226e8d612f130e4e98d3749c10a037e794d3da271f46e9853d3a30e85
 EXPECTED_DROPBEAR=dd2433ab0aef6d994bae954928d5f2bcba10bef42c9f5bdaef3bddca1e15433e
+# Reviewed immutable v0.1.0-probe predecessor; no other old binaries accepted.
+PREDECESSOR=b527d59c261a6bc22ded8203ba2ee6b6b1e098bbcbca17591de5cf4dc5bb2876
 
 fail() { printf 'PYD1: %s\n' "$*" >&2; exit 1; }
 hash() { sha256sum "$1" | awk '{print $1}'; }
 verify_bundle() { (cd "$BUNDLE" && sha256sum -c SHA256SUMS) || fail 'bundle verification failed'; }
+recognized_launcher() {
+    [ -f "$TARGET" ] && [ ! -L "$TARGET" ] || return 1
+    LAUNCHER_HASH=$(hash "$TARGET")
+    [ "$LAUNCHER_HASH" = "$(hash "$BUNDLE/bin/pyd1-probe")" ] || [ "$LAUNCHER_HASH" = "$PREDECESSOR" ]
+}
 identity() {
     [ "$(id -u)" = 0 ] || fail 'root is required'
     [ "$(uname -m)" = aarch64 ] || fail 'expected AArch64'
@@ -40,9 +47,11 @@ case "${1:-status}" in
         verify_bundle
         identity
         if [ -e "$TARGET" ] || [ -L "$TARGET" ]; then
-            [ -L "$TARGET" ] && [ "$(readlink "$TARGET")" = "$STOCK" ] || fail 'existing overlay procd needs individual review'
+            { [ -L "$TARGET" ] && [ "$(readlink "$TARGET")" = "$STOCK" ]; } ||
+                recognized_launcher || fail 'existing overlay procd needs individual review'
         fi
-        [ "$(hash /sbin/procd)" = "$EXPECTED_PROCD" ] || fail 'merged procd differs from stock'
+        [ "$(hash /sbin/procd)" = "$EXPECTED_PROCD" ] ||
+            { recognized_launcher && [ "$(hash /sbin/procd)" = "$LAUNCHER_HASH" ]; } || fail 'unrecognized merged procd'
         printf 'Static deployment prerequisites match. Recovery, reset monitor and watchdog behavior still require live review.\n'
         ;;
     prepare-access)
@@ -141,12 +150,16 @@ case "${1:-status}" in
             if [ -L "$TARGET" ]; then
                 [ "$(readlink "$TARGET")" = "$STOCK" ] || fail 'unrecognized overlay procd symlink'
             else
-                [ "$(hash "$TARGET")" = "$(hash "$BUNDLE/bin/pyd1-probe")" ] || fail 'refusing to overwrite an existing overlay procd'
-                printf 'This exact probe is already installed; no changes made\n'
-                exit 0
+                recognized_launcher || fail 'refusing to overwrite an existing overlay procd'
+                [ "$(hash "$MERGED")" = "$LAUNCHER_HASH" ] || fail 'merged/upper launcher mismatch'
+                if [ "$LAUNCHER_HASH" = "$(hash "$BUNDLE/bin/pyd1-probe")" ]; then
+                    printf 'This exact probe is already installed; no changes made\n'
+                    exit 0
+                fi
             fi
         fi
-        [ "$(hash /sbin/procd)" = "$EXPECTED_PROCD" ] || fail 'merged procd differs from stock'
+        [ "$(hash /sbin/procd)" = "$EXPECTED_PROCD" ] ||
+            { recognized_launcher && [ "$(hash /sbin/procd)" = "$LAUNCHER_HASH" ]; } || fail 'unrecognized merged procd'
         [ ! -e /etc/rc.d/S90jHealthCheck ] || fail 'jHealthCheck is enabled; investigate and disable its reset path before installation'
         if pidof jDeviceHealthCheck >/dev/null 2>&1; then fail 'jDeviceHealthCheck is running'; fi
         # Mutate through the merged mount, never its live backing upperdir.
@@ -164,7 +177,8 @@ case "${1:-status}" in
         verify_bundle
         identity
         [ -f "$TARGET" ] && [ ! -L "$TARGET" ] || fail 'no regular overlay launcher to remove'
-        [ "$(hash "$TARGET")" = "$(hash "$BUNDLE/bin/pyd1-probe")" ] || fail 'refusing to remove an unrecognized file'
+        recognized_launcher || fail 'refusing to remove an unrecognized file'
+        [ "$(hash "$MERGED")" = "$LAUNCHER_HASH" ] || fail 'merged/upper launcher mismatch'
         # A symlink to ROM avoids both a whiteout and a stale copied stock binary.
         # Never modify a mounted overlay's backing upperdir directly.
         TEMP_DIR=$(mktemp -d /sbin/.pyd1-restore.XXXXXX)

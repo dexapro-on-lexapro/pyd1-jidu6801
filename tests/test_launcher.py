@@ -18,10 +18,15 @@ class LauncherTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.work = Path(self.tmp.name)
         self.marker = self.work / "marker.json"
+        self.snapshot = self.work / "snapshot.txt"
+        self.input_root = self.work / "inputs"
+        self.input_root.mkdir()
         self.output = self.work / "stock-output"
         self.env = dict(os.environ, PYD1_TEST_PID1="1",
                         PYD1_TEST_STOCK=str(STUB),
                         PYD1_TEST_MARKER=str(self.marker),
+                        PYD1_TEST_SNAPSHOT=str(self.snapshot),
+                        PYD1_TEST_INPUT_ROOT=str(self.input_root),
                         PYD1_STUB_OUTPUT=str(self.output))
         self.env.pop("WDTFD", None)
 
@@ -38,7 +43,7 @@ class LauncherTests(unittest.TestCase):
                                       b"/etc/hotplug-preinit.json", b"a b"])
         marker = json.loads(self.marker.read_text())
         self.assertEqual(marker["pid"], pid)
-        self.assertEqual(marker["mode"], "probe")
+        self.assertEqual(marker["mode"], "inspect")
         self.assertEqual(marker["watchdog_fd"], -1)
 
     def test_inherited_watchdog_survives_exec(self):
@@ -90,6 +95,57 @@ class LauncherTests(unittest.TestCase):
         self.env.pop("PYD1_TEST_PID1")
         self.run_launcher(["-h", "/etc/hotplug.json"])
         self.assertFalse(self.marker.exists())
+        self.assertFalse(self.snapshot.exists())
+
+    def input_file(self, name, data):
+        path = self.input_root / name.lstrip("/")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def test_missing_inputs_still_exec_stock_and_record_errors(self):
+        self.run_launcher()
+        self.assertIn("missing_or_failed=25", self.snapshot.read_text())
+        self.assertEqual(self.snapshot.stat().st_mode & 0o777, 0o600)
+        marker = json.loads(self.marker.read_text())
+        self.assertEqual(marker["snapshot_status"], "complete")
+        self.assertEqual(marker["snapshot_bytes"], self.snapshot.stat().st_size)
+
+    def test_snapshot_reads_known_files_and_limits_large_input(self):
+        self.input_file("/proc/modules", b"x" * 1000000)
+        self.input_file("/proc/meminfo", b"MemAvailable: 400000 kB\n")
+        self.run_launcher()
+        snapshot = self.snapshot.read_text()
+        self.assertIn("MemAvailable: 400000 kB", snapshot)
+        self.assertIn("end bytes=16384 errno=0 limited=1", snapshot)
+        self.assertLessEqual(self.snapshot.stat().st_size, 96 * 1024)
+        self.assertEqual(json.loads(self.marker.read_text())["snapshot_status"], "limited")
+
+    def test_snapshot_rejects_fifo_and_symlink_inputs_without_blocking(self):
+        fifo = self.input_file("/proc/modules", b"")
+        fifo.unlink()
+        os.mkfifo(fifo)
+        path = self.input_file("/proc/meminfo", b"")
+        path.unlink()
+        secret = self.work / "secret"
+        secret.write_text("must not appear")
+        path.symlink_to(secret)
+        self.run_launcher()
+        self.assertNotIn("must not appear", self.snapshot.read_text())
+        self.assertIn("missing_or_failed=25", self.snapshot.read_text())
+
+    def test_existing_snapshot_is_never_overwritten_or_followed(self):
+        sentinel = self.work / "sentinel"
+        sentinel.write_text("unchanged")
+        self.snapshot.symlink_to(sentinel)
+        self.run_launcher()
+        self.assertEqual(sentinel.read_text(), "unchanged")
+        self.assertEqual(json.loads(self.marker.read_text())["snapshot_status"], "unavailable")
+
+    def test_unwritable_snapshot_path_still_exec_stock(self):
+        self.env["PYD1_TEST_SNAPSHOT"] = str(self.work / "absent" / "snapshot")
+        self.run_launcher()
+        self.assertEqual(json.loads(self.marker.read_text())["snapshot_status"], "unavailable")
 
     def test_existing_marker_is_not_followed_or_overwritten(self):
         sentinel = self.work / "sentinel"

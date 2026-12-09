@@ -1,0 +1,22 @@
+#!/bin/sh
+# Stage F used the JIDU6101 DTB with the JIDU6801 address stored in MFG.
+. /lib/functions.sh
+. /lib/functions/system.sh
+. /lib/functions/uci-defaults.sh
+
+[ "$(board_name)" = "jiorouter,ax6000-jidu6101" ] || exit 0
+mfg="$(find_mtd_chardev MFG)"
+[ -n "$mfg" ] || exit 0
+model="$(dd if="$mfg" bs=1024 count=1 2>/dev/null | strings | grep -o -m1 'JIDU[0-9A-Z]*')"
+[ "$model" = "JIDU6801" ] || exit 0
+
+wan_mac="$(get_mac_binary "$mfg" 0x0)"
+case "$wan_mac" in
+    ""|00:00:00:00:00:00|ff:ff:ff:ff:ff:ff) exit 0 ;;
+esac
+
+board_config_update
+ucidef_set_label_macaddr "$wan_mac"
+ucidef_set_interface_macaddr wan "$wan_mac"
+ucidef_set_interface_macaddr lan "$(macaddr_add "$wan_mac" 1)"
+board_config_flush

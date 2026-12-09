@@ -1,0 +1,156 @@
+#!/bin/sh /etc/rc.common
+# Persistent, unattended trigger for the proven RAM-handoff cross-kernel jump.
+#
+# Default-OFF by design: this does nothing at all unless $ENABLE_FLAG exists
+# in the persistent overlay. That file is the kill-switch for the whole
+# automation -- remove it (or never create it) and the device boots exactly
+# like plain stock, forever, with zero behavioral change from this service.
+#
+# This deliberately does NOT live in src/launcher.c (the real PID 1 hook).
+# That code is proven, tagged, and intentionally forbids forks/mounts/device
+# access at PID 1 time. This script runs as an ordinary late procd service,
+# well after normal boot (network, kmodloader, etc.) has already finished --
+# the same point access.init already runs from.
+#
+# Recovery model: if staging/verification fails at any point before the
+# `go` write, this exits cleanly and stock keeps booting normally -- nothing
+# is disturbed. If `go` itself is written and the jump either hangs or
+# produces a new kernel that never resumes feeding the hardware watchdog,
+# the watchdog's own existing ~30s timeout is the expected recovery path
+# back to a fresh stock boot (same backstop every manual trial has relied
+# on). This is the existing mechanism, not something this script adds; it
+# has not been exhaustively proven as the cause of every past recovery (see
+# docs/DEVICE_SESSION_2026-11-11_STAGE_E_RETRY.md, "open question" --
+# self-recovery was observed once, cause not conclusively established).
+START=99
+EXTRA_COMMANDS="run"
+PIDFILE=/var/run/pyd1-autofire.pid
+LOG=/tmp/pyd1-autofire.log
+PYD1_DIR=/etc/pyd1
+ENABLE_FLAG="$PYD1_DIR/autofire-enable"
+FIRED_MARKER=/tmp/pyd1-autofire-fired
+PAYLOAD_MNT=/tmp/pyd1-payload-mount
+FIRE_DIR=/tmp/pyd1-fire
+
+start() {
+    [ -e "$ENABLE_FLAG" ] || return 0
+    [ -r "$FIRED_MARKER" ] && return 0
+    if [ -r "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then return 0; fi
+    start-stop-daemon -S -b -m -p "$PIDFILE" -x /bin/sh -- \
+        /etc/rc.common /etc/init.d/pyd1-autofire run >> "$LOG" 2>&1
+}
+
+log() { printf '%s uptime=' "$1"; cut -d ' ' -f 1 /proc/uptime; }
+
+run() {
+    exec >> "$LOG" 2>&1
+    trap 'rm -f "$PIDFILE"' EXIT
+    # Defense in depth: this check also lives in start() (the normal gate),
+    # but run() must never trust that it was only ever reached through
+    # start() -- a direct `/etc/init.d/pyd1-autofire run` (or a bug in the
+    # dispatch path) must be just as safe as the flag being off. Learned
+    # the hard way: this check was missing here once already.
+    [ -e "$ENABLE_FLAG" ] || { log 'run() invoked but kill-switch is off; refusing'; return 0; }
+    : > "$FIRED_MARKER"
+    log 'autofire entry'
+
+    if [ ! -x "$PYD1_DIR/pyd1-stage" ] || [ ! -x "$PYD1_DIR/pyd1-trial" ] || \
+       [ ! -r "$PYD1_DIR/pyd1_handoff.ko" ]; then
+        log 'ABORT: tooling missing in '"$PYD1_DIR"
+        return 1
+    fi
+
+    mkdir -p "$PAYLOAD_MNT" "$FIRE_DIR"
+    if [ -r "$PYD1_DIR/payload.sha256" ]; then
+        . "$PYD1_DIR/payload.sh" || return 1
+        ubi="$(attach_payload)" || return 1
+        if ! is_mounted "$PAYLOAD_MNT"; then
+            mount -t ubifs "$ubi:pyd1-payload" "$PAYLOAD_MNT" || return 1
+        fi
+        awk -v src="$ubi:pyd1-payload" -v target="$PAYLOAD_MNT" \
+            '$1 == src && $2 == target && $3 == "ubifs" {found=1} END {exit !found}' \
+            /proc/mounts || return 1
+    elif ! awk -v target="$PAYLOAD_MNT" '$2 == target {found=1} END {exit !found}' /proc/mounts; then
+        ubiattach -p /dev/mtd5 2>>"$LOG"
+        if ! mount -t ubifs -o ro ubi1:pyd1-payload "$PAYLOAD_MNT" 2>>"$LOG"; then
+            log 'ABORT: could not mount pyd1-payload volume'
+            return 1
+        fi
+    fi
+    if [ -r "$PYD1_DIR/payload.sha256" ]; then
+        if lsmod | grep -q '^mt7915e[[:space:]]'; then
+            log 'Stock Wi-Fi is active; staying on stock'
+            return 1
+        fi
+        (cd "$PAYLOAD_MNT" && sha256sum -c "$PYD1_DIR/payload.sha256") || return 1
+        if [ -f "$PAYLOAD_MNT/.install-pending" ]; then
+            mv "$PAYLOAD_MNT/.install-pending" "$PAYLOAD_MNT/.install-attempted" || return 1
+            sync
+        elif [ ! -f "$PAYLOAD_MNT/.install-confirmed" ]; then
+            log 'No confirmed payload; staying on stock'
+            return 1
+        fi
+        mount -o remount,ro "$PAYLOAD_MNT" || return 1
+    fi
+    for f in Image handoff.dtb part1.bin; do
+        [ -r "$PAYLOAD_MNT/$f" ] || { log "ABORT: $f missing from persistent payload"; return 1; }
+    done
+
+    cp "$PYD1_DIR/pyd1-stage" "$PYD1_DIR/pyd1-trial" "$PYD1_DIR/pyd1_handoff.ko" "$FIRE_DIR/"
+    chmod +x "$FIRE_DIR/pyd1-stage" "$FIRE_DIR/pyd1-trial"
+    cd "$FIRE_DIR" || return 1
+
+    if ! ./pyd1-stage verify --image "$PAYLOAD_MNT/Image" --dtb "$PAYLOAD_MNT/handoff.dtb" \
+            --initrd "$PAYLOAD_MNT/part1.bin" >>"$LOG" 2>&1; then
+        log 'ABORT: pyd1-stage verify failed'
+        return 1
+    fi
+
+    insmod ./pyd1_handoff.ko 2>>"$LOG" || { log 'ABORT: insmod failed'; return 1; }
+
+    layout=$(./pyd1-stage layout --image "$PAYLOAD_MNT/Image" --dtb "$PAYLOAD_MNT/handoff.dtb" \
+                --initrd "$PAYLOAD_MNT/part1.bin" 2>>"$LOG")
+    echo "$layout" >> "$LOG"
+    image_pa=$(echo "$layout" | sed -n 's/.*image_pa=0x\([0-9a-f]*\).*/\1/p')
+    dtb_pa=$(echo "$layout"   | sed -n 's/.*dtb_pa=0x\([0-9a-f]*\).*/\1/p')
+    total=$(echo "$layout"    | sed -n 's/.*total=0x\([0-9a-f]*\).*/\1/p')
+    # Two-region fields: present whenever an initrd is given (always, here)
+    # and a second contiguous span was actually available this boot. See
+    # kmod/pyd1_handoff and src/stager.c -- the initrd does not need to be
+    # physically adjacent to the kernel Image, only the DTB's own
+    # linux,initrd-start/end need to be correct, so it gets a separate span.
+    initrd_pa=$(echo "$layout" | sed -n 's/.*initrd_pa=0x\([0-9a-f]*\).*/\1/p')
+    initrd_len=$(echo "$layout" | sed -n 's/.*initrd_len=0x\([0-9a-f]*\).*/\1/p')
+    if [ -z "$image_pa" ] || [ -z "$dtb_pa" ] || [ -z "$total" ]; then
+        log 'ABORT: could not parse layout output'
+        return 1
+    fi
+    if [ -z "$initrd_pa" ] || [ -z "$initrd_len" ]; then
+        log 'ABORT: could not parse two-region (initrd_pa/initrd_len) layout fields'
+        return 1
+    fi
+
+    if ! ./pyd1-stage stage --image "$PAYLOAD_MNT/Image" --dtb "$PAYLOAD_MNT/handoff.dtb" \
+            --initrd "$PAYLOAD_MNT/part1.bin" >>"$LOG" 2>&1; then
+        log 'ABORT: pyd1-stage stage (readback verify) failed'
+        return 1
+    fi
+
+    trial_id="autofire_$(cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '-' | cut -c1-16)"
+    patched_dtb_sha=$(grep -o 'patched_dtb sha256=[0-9a-f]*' "$LOG" | tail -1 | cut -d= -f2)
+    image_sha=$(sha256sum "$PAYLOAD_MNT/Image" | cut -d' ' -f1)
+    initrd_sha=$(sha256sum "$PAYLOAD_MNT/part1.bin" | cut -d' ' -f1)
+    ./pyd1-trial arm --trial-id "$trial_id" --image-sha "$image_sha" \
+        --dtb-sha "$patched_dtb_sha" --initrd-sha "$initrd_sha" >>"$LOG" 2>&1 || return 1
+    ./pyd1-trial consume --trial-id "$trial_id" --image-sha "$image_sha" \
+        --dtb-sha "$patched_dtb_sha" --initrd-sha "$initrd_sha" >>"$LOG" 2>&1 || return 1
+
+    log 'offlining CPU1-3'
+    for c in 1 2 3; do echo 0 > "/sys/devices/system/cpu/cpu$c/online"; done
+
+    log "FIRING go 3 $image_pa $dtb_pa $total $initrd_pa $initrd_len"
+    printf 'go 3 %s %s %s %s %s' "$image_pa" "$dtb_pa" "$total" "$initrd_pa" "$initrd_len" > /proc/pyd1_go
+    log 'go write returned (unexpected on success -- jump should not return control)'
+}
+
+boot() { start; }

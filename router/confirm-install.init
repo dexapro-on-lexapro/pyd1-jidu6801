@@ -1,0 +1,30 @@
+#!/bin/sh /etc/rc.common
+START=99
+
+boot() {
+    local remaining=30 payload=/mnt/pyd1-payload
+    [ -f "$payload/.install-attempted" ] || return 0
+    awk '
+        $2 == "/" && $3 == "overlay" {root=1}
+        $2 == "/rom" && $3 == "squashfs" {rom=1}
+        $1 ~ /:pyd1-payload$/ && $2 == "/overlay" && $3 == "ubifs" {state=1}
+        END {exit !(root && rom && state)}
+    ' /proc/mounts || return 1
+    grep -qx "DISTRIB_RELEASE='25.12.6'" /rom/etc/openwrt_release || return 1
+
+    while [ "$remaining" -gt 0 ]; do
+        if [ "$(ubus call network.interface.lan status 2>/dev/null | jsonfilter -e '@.up')" = true ] &&
+            pidof dropbear >/dev/null && pidof uhttpd >/dev/null &&
+            [ "$(cat /sys/class/watchdog/watchdog0/state 2>/dev/null)" = active ] &&
+            [ -d /sys/class/ieee80211/phy0 ] && [ -d /sys/class/ieee80211/phy1 ]; then
+            mv "$payload/.install-attempted" "$payload/.install-confirmed" || return 1
+            sync
+            logger -t pyd1 'Confirmed NAND root, LAN services, radios and watchdog'
+            return 0
+        fi
+        sleep 1
+        remaining=$((remaining - 1))
+    done
+    logger -t pyd1 'Install trial did not pass; next reboot will use stock'
+    return 1
+}

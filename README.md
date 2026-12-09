@@ -1,9 +1,8 @@
 # PYD1
 
-PYD1 brings OpenWrt 25.12.6 to the Jio JIDU6801 through the stock boot
-chain, with a NAND-backed root and writable overlay. The implementation
-and installer are on the
-[OpenWrt development branch](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/tree/feature/early-environment).
+PYD1 runs OpenWrt 25.12.6 on the Jio JIDU6801 with a NAND-backed root and
+writable overlay. It starts after the stock boot chain and keeps stock
+firmware available for recovery.
 
 ## Installation
 
@@ -26,11 +25,28 @@ in the installer bundle.
 
 3. After reboot, open LuCI and set a root password. [LuCI](http://192.168.1.1/cgi-bin/luci/)
 
-See the [quick-start guide](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/blob/feature/early-environment/docs/QUICKSTART.md) for storage requirements and recovery.
+See the [quick-start guide](docs/QUICKSTART.md) for storage requirements and recovery.
 
-## Original PYD1 probe
+## Validation
 
-This branch contains the `v0.1.0-probe` checkpoint and its build instructions.
+- The NAND build booted on one prepared R3.0.1 unit. A committed setting and
+  the SSH host key survived an automatic warm reboot.
+- The fresh-stock installer passed simulated installation and confirmation
+  checks. An end-to-end run on a fresh stock unit and a cold power-cycle
+  test of the NAND installation are pending.
+- The earlier RAM build passed unattended cold boots with Wi-Fi and USB
+  networking drivers loaded. [Stage F hardware record](docs/STAGE_F_TWO_REGION_AND_PACKAGE_BUILD.md)
+
+See the [deployment and recovery record](docs/DEPLOYMENT.md) and
+[roadmap](docs/ROADMAP.md) for the remaining checks.
+
+## Earlier checkpoints
+
+The packaged `0.2.0-inspect` checkpoint is the PID 1 pass-through probe. It
+was verified on R3.0.1 for early environment capture, watchdog retention,
+automatic LAN SSH, and stock rollback. `v0.1.0-probe` tags the original
+pass-through baseline. See [inspection validation](docs/INSPECTION.md) and
+[handoff source provenance](docs/HANDOFF_SOURCES.md).
 
 The analyzed stock init mounts its overlay during preinit, then execs
 `/sbin/procd`. The real JIDU6801 R3.0.1 boot on 10 November 2026 confirmed
@@ -39,6 +55,13 @@ executes the original procd. Managed LAN SSH also returned automatically.
 See `docs/DEVICE_SESSION_2026-11-10.md` for boot and rollback evidence and limits.
 
 ## Build
+
+To assemble the OpenWrt 25.12.6 RAM payload and matching SquashFS, run
+`bash openwrt/build.sh` on the Linux build host with Docker available. See the
+[local OpenWrt build](docs/ROADMAP.md#local-openwrt-25126-candidate) for the
+package selection and artifacts.
+
+### PYD1 tools and probe
 
 Requirements: an existing Zig C cross-compiler, native C compiler, Python 3 and
 make. No Python runtime is needed on the router. No compiler downloads or SSH
@@ -64,10 +87,10 @@ Raw device evidence, private overlay backups, build caches, generated packages,
 and the personalized local chat-restoration snapshot are ignored by Git.
 The sanitized device-session report and validation summary are tracked.
 
-The release delegates every stock invocation mode and argument to
-`/rom/sbin/procd`. When entered as PID 1, it records a volatile marker and
-preserves WDTFD. No kernel handoff, root switching, auto-reboot or raw flashing
-is implemented in this version.
+The packaged probe delegates every stock invocation mode and argument to
+`/rom/sbin/procd`. When entered as PID 1, it preserves WDTFD and writes a
+volatile marker plus the private `/tmp/pyd1-early.txt` environment snapshot.
+The later kernel handoff is driven by a separate, opt-in stock init service.
 
 ## Credits
 
@@ -85,4 +108,6 @@ is implemented in this version.
   and MediaTek Wi-Fi driver. [OpenWrt](https://github.com/openwrt/openwrt) ·
   [Linux](https://github.com/torvalds/linux) · [mt76](https://github.com/openwrt/mt76)
 
-For versions and provenance, see the [pinned source references](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/blob/feature/early-environment/docs/HANDOFF_SOURCES.md).
+See the [pinned source references](docs/HANDOFF_SOURCES.md) for versions and
+details. Co-author trailers in the commit history record Claude's assistance
+on the earlier handoff work. Codex assisted with the NAND build and installer.

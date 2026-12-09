@@ -1,0 +1,20 @@
+--- a/mt7915/init.c
++++ b/mt7915/init.c
+@@ -850,7 +850,7 @@
+ 		mt7986_wmac_disable(dev);
+ 		msleep(20);
+
+-		mt7986_wmac_enable(dev);
++		{ int __wmac_ret = mt7986_wmac_enable(dev); dev_err(dev->mt76.dev, "PYD1-DEBUG: wmac_enable=%d\n", __wmac_ret); }
+ 		msleep(20);
+ 	} else {
+ 		mt76_set(dev, MT_WF_SUBSYS_RST, 0x1);
+--- a/mt7915/soc.c
++++ b/mt7915/soc.c
+@@ -1120,6 +1120,7 @@
+ 		return ret;
+
+ 	ret = mt798x_wmac_coninfra_check(dev);
++	dev_err(dev->mt76.dev, "PYD1-DEBUG: coninfra_check=%d\n", ret);
+ 	if (ret)
+ 		return ret;
