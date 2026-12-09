@@ -10,6 +10,9 @@ and recoverable updates remain on the roadmap.
 See the [Stage F hardware record](docs/STAGE_F_TWO_REGION_AND_PACKAGE_BUILD.md)
 and the [deployment and verification record](docs/DEPLOYMENT.md).
 
+For a stock JIDU6801 R3.0.1 with root shell access, see the
+[one-script installation guide](docs/QUICKSTART.md).
+
 The packaged `0.2.0-inspect` checkpoint is the PID 1 pass-through probe. It
 was verified on R3.0.1 for early environment capture, watchdog retention,
 automatic LAN SSH, and stock rollback. `v0.1.0-probe` tags the original

@@ -61,12 +61,36 @@ run() {
     fi
 
     mkdir -p "$PAYLOAD_MNT" "$FIRE_DIR"
-    if ! mountpoint -q "$PAYLOAD_MNT"; then
+    if [ -r "$PYD1_DIR/payload.sha256" ]; then
+        . "$PYD1_DIR/payload.sh" || return 1
+        ubi="$(attach_payload)" || return 1
+        if ! is_mounted "$PAYLOAD_MNT"; then
+            mount -t ubifs "$ubi:pyd1-payload" "$PAYLOAD_MNT" || return 1
+        fi
+        awk -v src="$ubi:pyd1-payload" -v target="$PAYLOAD_MNT" \
+            '$1 == src && $2 == target && $3 == "ubifs" {found=1} END {exit !found}' \
+            /proc/mounts || return 1
+    elif ! awk -v target="$PAYLOAD_MNT" '$2 == target {found=1} END {exit !found}' /proc/mounts; then
         ubiattach -p /dev/mtd5 2>>"$LOG"
         if ! mount -t ubifs -o ro ubi1:pyd1-payload "$PAYLOAD_MNT" 2>>"$LOG"; then
             log 'ABORT: could not mount pyd1-payload volume'
             return 1
         fi
+    fi
+    if [ -r "$PYD1_DIR/payload.sha256" ]; then
+        if lsmod | grep -q '^mt7915e[[:space:]]'; then
+            log 'Stock Wi-Fi is active; staying on stock'
+            return 1
+        fi
+        (cd "$PAYLOAD_MNT" && sha256sum -c "$PYD1_DIR/payload.sha256") || return 1
+        if [ -f "$PAYLOAD_MNT/.install-pending" ]; then
+            mv "$PAYLOAD_MNT/.install-pending" "$PAYLOAD_MNT/.install-attempted" || return 1
+            sync
+        elif [ ! -f "$PAYLOAD_MNT/.install-confirmed" ]; then
+            log 'No confirmed payload; staying on stock'
+            return 1
+        fi
+        mount -o remount,ro "$PAYLOAD_MNT" || return 1
     fi
     for f in Image handoff.dtb part1.bin; do
         [ -r "$PAYLOAD_MNT/$f" ] || { log "ABORT: $f missing from persistent payload"; return 1; }
@@ -117,9 +141,9 @@ run() {
     image_sha=$(sha256sum "$PAYLOAD_MNT/Image" | cut -d' ' -f1)
     initrd_sha=$(sha256sum "$PAYLOAD_MNT/part1.bin" | cut -d' ' -f1)
     ./pyd1-trial arm --trial-id "$trial_id" --image-sha "$image_sha" \
-        --dtb-sha "$patched_dtb_sha" --initrd-sha "$initrd_sha" >>"$LOG" 2>&1
+        --dtb-sha "$patched_dtb_sha" --initrd-sha "$initrd_sha" >>"$LOG" 2>&1 || return 1
     ./pyd1-trial consume --trial-id "$trial_id" --image-sha "$image_sha" \
-        --dtb-sha "$patched_dtb_sha" --initrd-sha "$initrd_sha" >>"$LOG" 2>&1
+        --dtb-sha "$patched_dtb_sha" --initrd-sha "$initrd_sha" >>"$LOG" 2>&1 || return 1
 
     log 'offlining CPU1-3'
     for c in 1 2 3; do echo 0 > "/sys/devices/system/cpu/cpu$c/online"; done
