@@ -41,9 +41,29 @@ status() {
     fi
     if [ -r /tmp/pyd1-probe.json ]; then cat /tmp/pyd1-probe.json; fi
 }
+access_prerequisites() {
+    [ "$(hash /rom/sbin/jDeviceHealthCheck)" = "$EXPECTED_HEALTH" ] || fail 'unreviewed ROM reset monitor'
+    [ "$(uci -q get dropbear.@dropbear[0].Interface)" = lan ] || fail 'SSH must remain restricted to LAN'
+    [ "$(uci -q get dropbear.@dropbear[0].Port)" = 22 ] || fail 'expected the existing SSH port 22'
+    [ "$(hash /rom/etc/init.d/dropbear)" = "$EXPECTED_DROPBEAR" ] || fail 'unreviewed stock SSH startup script'
+    [ "$(hash /etc/init.d/dropbear)" = "$EXPECTED_DROPBEAR" ] ||
+        [ "$(hash /etc/init.d/dropbear)" = "$(hash "$BUNDLE/router/dropbear.init")" ] || fail 'unrecognized SSH startup modification'
+    [ -z "$(uci -q changes dropbear)" ] || fail 'pending SSH config changes require review'
+}
+render_rc_local() {
+    awk -v fragment="$BUNDLE/router/rc-local-fragment.sh" '
+        /^exit 0$/ {
+            while ((getline line < fragment) > 0) print line
+            close(fragment)
+            count++
+        }
+        {print}
+        END {exit count != 1}
+    ' /rom/etc/rc.local
+}
 case "${1:-status}" in
     status) status ;;
-    preflight)
+    preflight|preflight-install)
         verify_bundle
         identity
         if [ -e "$TARGET" ] || [ -L "$TARGET" ]; then
@@ -52,18 +72,19 @@ case "${1:-status}" in
         fi
         [ "$(hash /sbin/procd)" = "$EXPECTED_PROCD" ] ||
             { recognized_launcher && [ "$(hash /sbin/procd)" = "$LAUNCHER_HASH" ]; } || fail 'unrecognized merged procd'
+        if [ "$1" = preflight-install ]; then
+            access_prerequisites
+            expected_rc="$(render_rc_local)" || fail 'unexpected stock rc.local layout'
+            [ "$(cat /etc/rc.local)" = "$expected_rc" ] ||
+                [ "$(hash /etc/rc.local)" = "$(hash /rom/etc/rc.local)" ] ||
+                fail 'custom rc.local must be reviewed before patching'
+        fi
         printf 'Static deployment prerequisites match. Recovery, reset monitor and watchdog behavior still require live review.\n'
         ;;
     prepare-access)
         verify_bundle
         identity
-        [ "$(hash /rom/sbin/jDeviceHealthCheck)" = "$EXPECTED_HEALTH" ] || fail 'unreviewed ROM reset monitor'
-        [ "$(uci -q get dropbear.@dropbear[0].Interface)" = lan ] || fail 'SSH must remain restricted to LAN'
-        [ "$(uci -q get dropbear.@dropbear[0].Port)" = 22 ] || fail 'expected the existing SSH port 22'
-        [ "$(hash /rom/etc/init.d/dropbear)" = "$EXPECTED_DROPBEAR" ] || fail 'unreviewed stock SSH startup script'
-        [ "$(hash /etc/init.d/dropbear)" = "$EXPECTED_DROPBEAR" ] ||
-            [ "$(hash /etc/init.d/dropbear)" = "$(hash "$BUNDLE/router/dropbear.init")" ] || fail 'unrecognized SSH startup modification'
-        [ -z "$(uci -q changes dropbear)" ] || fail 'pending SSH config changes require review'
+        access_prerequisites
         # Neutralize the reviewed entry point in RAM before the first persistent
         # startup edit. Never overwrite its ELF or disable the hardware watchdog.
         GUARD="$BUNDLE/router/reset-guard.sh"
@@ -118,15 +139,7 @@ case "${1:-status}" in
         [ "$(hash /etc/init.d/pyd1-access)" = "$(hash "$BUNDLE/router/access.init")" ] || fail 'unreviewed access hook'
         TEMP=$(mktemp /etc/.pyd1-rc-local.XXXXXX)
         trap 'rm -f "$TEMP"' EXIT HUP INT TERM
-        awk -v fragment="$BUNDLE/router/rc-local-fragment.sh" '
-            /^exit 0$/ {
-                while ((getline line < fragment) > 0) print line
-                close(fragment)
-                count++
-            }
-            {print}
-            END {exit count != 1}
-        ' /rom/etc/rc.local > "$TEMP" || fail 'unexpected stock rc.local layout'
+        render_rc_local > "$TEMP" || fail 'unexpected stock rc.local layout'
         if cmp -s "$TEMP" /etc/rc.local; then
             printf 'Stock rc.local already invokes the access hook\n'
             exit 0
@@ -190,5 +203,5 @@ case "${1:-status}" in
         [ "$(hash "$MERGED")" = "$EXPECTED_PROCD" ] || fail 'restored procd hash mismatch'
         printf 'Stock restored through a ROM symlink. No reboot performed.\n'
         ;;
-    *) fail 'usage: manage.sh status|preflight|prepare-access|wire-access|install-probe|restore-stock' ;;
+    *) fail 'usage: manage.sh status|preflight|preflight-install|prepare-access|wire-access|install-probe|restore-stock' ;;
 esac
