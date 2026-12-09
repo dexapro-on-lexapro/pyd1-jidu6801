@@ -1,19 +1,20 @@
 # PYD1
 
-A small native PID 1 launcher project for the Jio JIDU6801. Phase 1 implements
-an overlay `/sbin/procd` pass-through probe. The eventual goal is an early,
-recoverable boot into our own OpenWrt kernel and root filesystem.
+PYD1 boots a custom OpenWrt kernel and userland after stock firmware starts on
+the Jio JIDU6801. On one R3.0.1 unit, the feature branch demonstrated two
+consecutive unattended cold boots of the final RAM-root payload, with Wi-Fi
+initialized and USB networking drivers loaded. The same unit now boots the
+Kaveri OpenWrt 25.12.6 payload with a NAND-backed root and writable overlay.
+Settings persistence passed an automatic warm reboot. Cold boot validation
+and recoverable updates remain on the roadmap.
+See the [Stage F hardware record](docs/STAGE_F_TWO_REGION_AND_PACKAGE_BUILD.md)
+and the [deployment and verification record](docs/DEPLOYMENT.md).
 
-Current version: `0.2.0-inspect` (installed and verified on JIDU6801 R3.0.1
-for PID 1 pass-through, early environment snapshot, watchdog retention,
-automatic LAN SSH, and stock rollback). Eighteen host tests pass. The
-immutable `v0.1.0-probe` baseline tag remains preserved. See
-[inspection validation](docs/INSPECTION.md),
-[online handoff sources](docs/HANDOFF_SOURCES.md), and [the roadmap](docs/ROADMAP.md).
-
-For a complete continuation record, read the
-[detailed agent handoff](docs/AGENT_HANDOFF_2026-11-10.md), including the failed
-SSH tests, verified baseline, execution blocker, source audit and staged plans.
+The packaged `0.2.0-inspect` checkpoint is the PID 1 pass-through probe. It
+was verified on R3.0.1 for early environment capture, watchdog retention,
+automatic LAN SSH, and stock rollback. `v0.1.0-probe` tags the original
+pass-through baseline. See [inspection validation](docs/INSPECTION.md) and
+[handoff source provenance](docs/HANDOFF_SOURCES.md).
 
 The analyzed stock init mounts its overlay during preinit, then execs
 `/sbin/procd`. The real JIDU6801 R3.0.1 boot on 10 November 2026 confirmed
@@ -22,6 +23,13 @@ executes the original procd. Managed LAN SSH also returned automatically.
 See `docs/DEVICE_SESSION_2026-11-10.md` for boot and rollback evidence and limits.
 
 ## Build
+
+To assemble the OpenWrt 25.12.6 RAM payload and matching SquashFS, run
+`bash openwrt/build.sh` on the Linux build host with Docker available. See the
+[local OpenWrt build](docs/ROADMAP.md#local-openwrt-25126-candidate) for the
+package selection and artifacts.
+
+### PYD1 tools and probe
 
 Requirements: an existing Zig C cross-compiler, native C compiler, Python 3 and
 make. No Python runtime is needed on the router. No compiler downloads or SSH
@@ -47,10 +55,10 @@ Raw device evidence, private overlay backups, build caches, generated packages,
 and the personalized local chat-restoration snapshot are ignored by Git.
 The sanitized device-session report and validation summary are tracked.
 
-The release delegates every stock invocation mode and argument to
+The packaged probe delegates every stock invocation mode and argument to
 `/rom/sbin/procd`. When entered as PID 1, it preserves WDTFD and writes a
 volatile marker plus the private `/tmp/pyd1-early.txt` environment snapshot.
-No kernel handoff, root switching, auto-reboot or raw flashing is implemented.
+The later kernel handoff is driven by a separate, opt-in stock init service.
 
 ## Layout
 
@@ -59,6 +67,7 @@ No kernel handoff, root switching, auto-reboot or raw flashing is implemented.
 - `router/manage.sh`: guarded preflight, overlay installation and stock restore.
 - `router/dropbear.init`, `router/access.init`: reviewed persistent LAN SSH setup.
 - `router/verify-probe.sh`: read-only checks after a real host probe boot.
+- `router/autofire.init`: opt-in launch of the verified RAM payload.
 - `router/backup-listener.sh`: standalone, RAM-only second SSH listener on
   port 2222, started before any operation that could affect the primary
   port-22 listener. See `docs/DEVICE_SESSION_2026-11-11.md`.

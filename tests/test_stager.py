@@ -76,6 +76,7 @@ class StagerTests(unittest.TestCase):
         self.manifest = self.d / "manifest.txt"
         self.stage_info = self.d / "pyd1_stage"
         self.stage_mem = self.d / "pyd1_stage_mem"
+        self.stage_mem2 = self.d / "pyd1_stage_mem2"
 
         img_bytes = make_arm64_image()
         rd_bytes = make_cpio_initrd()
@@ -93,8 +94,14 @@ class StagerTests(unittest.TestCase):
             f"dtb_len={len(dtb_bytes)}\n"
             f"dtb_sha256={hashlib.sha256(dtb_bytes).hexdigest()}\n"
         )
-        self.stage_info.write_text("run_phys       : 0x49400000\nrun_size       : 0x6000000 (96 MiB)\n")
+        self.stage_info.write_text(
+            "run_phys       : 0x49400000\n"
+            "run_size       : 0x800000 (8 MiB)\n"
+            "run2_phys      : 0x4a000000\n"
+            "run2_size      : 0x400000 (4 MiB)\n"
+        )
         self.stage_mem.write_bytes(b"\xaa" * (8 * 1024 * 1024))
+        self.stage_mem2.write_bytes(b"\xaa" * (4 * 1024 * 1024))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -128,6 +135,7 @@ class StagerTests(unittest.TestCase):
             "--manifest", str(self.manifest),
             "--stage-info", str(self.stage_info),
             "--stage-mem", str(self.stage_mem),
+            "--stage-mem2", str(self.stage_mem2),
             "--board-release", str(self.release),
         )
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -138,12 +146,14 @@ class StagerTests(unittest.TestCase):
         rd_bytes = self.initrd.read_bytes()
         self.assertEqual(mem[:len(img_bytes)], img_bytes)
         self.assertEqual(mem[len(img_bytes):0x200000], b"\x00" * (0x200000 - len(img_bytes)))
-        self.assertEqual(mem[0x200000:0x200000 + len(rd_bytes)], rd_bytes)
-        self.assertEqual(mem[0x200000 + len(rd_bytes):0x400000], b"\x00" * (0x200000 - len(rd_bytes)))
-        patched_dtb = mem[0x400000:0x400000 + self.dtb.stat().st_size]
-        # Patched initrd-start = 0x49600000, initrd-end = 0x49600000 + len(rd_bytes)
-        self.assertIn(struct.pack(">Q", 0x49600000), patched_dtb)
-        self.assertIn(struct.pack(">Q", 0x49600000 + len(rd_bytes)), patched_dtb)
+        dtb_end = 0x200000 + self.dtb.stat().st_size
+        patched_dtb = mem[0x200000:dtb_end]
+        self.assertEqual(mem[dtb_end:dtb_end + len(rd_bytes)], b"\xaa" * len(rd_bytes))
+        mem2 = self.stage_mem2.read_bytes()
+        self.assertEqual(mem2[:len(rd_bytes)], rd_bytes)
+        self.assertEqual(mem2[len(rd_bytes):len(rd_bytes) + 1], b"\xaa")
+        self.assertIn(struct.pack(">Q", 0x4a000000), patched_dtb)
+        self.assertIn(struct.pack(">Q", 0x4a000000 + len(rd_bytes)), patched_dtb)
         self.assertIn(f"crc32={zlib.crc32(patched_dtb) & 0xffffffff:08x}", r.stdout)
 
     def test_negative_image_and_initrd_cases(self):
@@ -198,16 +208,19 @@ class StagerTests(unittest.TestCase):
         bad_man.write_text("\n".join(lines) + "\n")
         self.assertNotEqual(self.run_stager("verify", "--image", str(self.img), "--initrd", str(self.initrd), "--dtb", str(self.dtb), "--manifest", str(bad_man), "--board-release", str(self.release)).returncode, 0)
 
+        stage_info = self.stage_info.read_text()
+
         # Unaligned run_pa
-        self.stage_info.write_text("run_phys       : 0x49401000\nrun_size       : 0x6000000\n")
+        self.stage_info.write_text(stage_info.replace("0x49400000", "0x49401000"))
         self.assertNotEqual(self.run_stager("layout", "--image", str(self.img), "--initrd", str(self.initrd), "--dtb", str(self.dtb), "--stage-info", str(self.stage_info)).returncode, 0)
 
         # Overlapping reserved secmon region
-        self.stage_info.write_text("run_phys       : 0x43000000\nrun_size       : 0x1000000\n")
+        self.stage_info.write_text(stage_info.replace("0x49400000", "0x43000000"))
         self.assertNotEqual(self.run_stager("layout", "--image", str(self.img), "--initrd", str(self.initrd), "--dtb", str(self.dtb), "--stage-info", str(self.stage_info)).returncode, 0)
 
-        # Insufficient run_size
-        self.stage_info.write_text("run_phys       : 0x49400000\nrun_size       : 0x200000\n")
+        # Neither region fits the Image and DTB.
+        undersized_regions = stage_info.replace("0x800000 (8 MiB)", "0x200000 (2 MiB)")
+        self.stage_info.write_text(undersized_regions.replace("0x400000 (4 MiB)", "0x200000 (2 MiB)"))
         self.assertNotEqual(self.run_stager("layout", "--image", str(self.img), "--initrd", str(self.initrd), "--dtb", str(self.dtb), "--stage-info", str(self.stage_info)).returncode, 0)
 
     def test_arm64_binary_built(self):
