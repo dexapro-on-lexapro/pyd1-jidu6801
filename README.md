@@ -5,14 +5,28 @@ chain, with a NAND-backed root and writable overlay. The implementation
 and installer are on the
 [OpenWrt development branch](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/tree/feature/early-environment).
 
-## Install OpenWrt
+## Installation
 
-The installer targets **stock JIDU6801 R3.0.1 with an existing root
-shell**. The bundle includes PYD1. The NAND build and settings persistence
-passed a warm reboot on a prepared unit. A fresh-stock installation run
-and a cold power-cycle test remain pending.
-[Quick-start guide and bundle build instructions](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/blob/feature/early-environment/docs/QUICKSTART.md) ·
-[Deployment and recovery record](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/blob/feature/early-environment/docs/DEPLOYMENT.md)
+Requires a **stock JIDU6801 R3.0.1 with root shell access**. PYD1 is included
+in the installer bundle.
+
+> [!CAUTION]
+> The complete installer is untested on fresh stock hardware. The NAND
+> image has passed a warm reboot on a prepared R3.0.1 unit.
+
+1. Download the installer archive and SHA-256 file. Verify the archive and
+   copy it to `/tmp` on the router. [GitHub prerelease](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/releases/tag/pyd1-openwrt-25.12.6-preview.1)
+2. Run these commands from the router's stock root shell.
+
+   ```sh
+   cd /tmp
+   tar -xzf pyd1-jidu6801-openwrt-25.12.6-stock.tar.gz
+   sh pyd1-install/install-stock.sh
+   ```
+
+3. After reboot, open LuCI and set a root password. [LuCI](http://192.168.1.1/cgi-bin/luci/)
+
+See the [quick-start guide](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/blob/feature/early-environment/docs/QUICKSTART.md) for storage requirements and recovery.
 
 ## Original PYD1 probe
 
@@ -54,28 +68,6 @@ The release delegates every stock invocation mode and argument to
 `/rom/sbin/procd`. When entered as PID 1, it records a volatile marker and
 preserves WDTFD. No kernel handoff, root switching, auto-reboot or raw flashing
 is implemented in this version.
-
-## Layout
-
-- `src/launcher.c`: production launcher plus compile-time host-test seams.
-- `router/inspect.sh`: read-only device inventory.
-- `router/manage.sh`: guarded preflight, overlay installation and stock restore.
-- `router/dropbear.init`, `router/access.init`: reviewed persistent LAN SSH setup.
-- `router/verify-probe.sh`: read-only checks after a real host probe boot.
-- `tests/`: process and watchdog-descriptor verification.
-- `tools/package.py`: ELF validation and reproducible packaging.
-- `docs/DEPLOYMENT.md`: staged live-device procedure and recovery limitations.
-- `docs/EVIDENCE.md`: reference binaries and the observed init path.
-- `dist/`: generated installation archive and checksum; not committed.
-
-The installer deliberately targets only the binaries already analyzed. Hash
-checks distinguish a reviewed implementation from an unknown one; they are not
-an assertion that R2/R3 firmware requires a different overall architecture.
-
-The connected unit was identified on EN5 at 192.168.31.1. Production launcher
-and installer contain no router connection address. Device-session verification
-and host polling tools use the explicitly selected unit. SSH build servers can
-be used for later kernel/module builds once a server is explicitly selected.
 
 ## Credits
 
