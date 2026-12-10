@@ -6,17 +6,11 @@ firmware available for recovery.
 
 ## Choose a web interface
 
-| LuCI | MaxNet | MoCI |
+| Interface | What you get | Repository and release |
 | --- | --- | --- |
-| <a href="https://upload.wikimedia.org/wikipedia/commons/4/4b/LuCI_Interface%2C_OpenWRT_25.12.2.png"><img src="https://upload.wikimedia.org/wikipedia/commons/4/4b/LuCI_Interface%2C_OpenWRT_25.12.2.png" width="250" alt="LuCI firewall settings on OpenWrt 25.12.2"></a> | <a href="https://raw.githubusercontent.com/ohhmax/maxnet/668dd4f5991acff7bcf81a0968e11b6954769630/docs/images/desktop_dark.png"><img src="https://raw.githubusercontent.com/ohhmax/maxnet/668dd4f5991acff7bcf81a0968e11b6954769630/docs/images/desktop_dark.png" width="250" alt="MaxNet dark dashboard showing a network topology"></a> | <a href="docs/screenshots/moci-dashboard.png"><img src="docs/screenshots/moci-dashboard.png" width="250" alt="MoCI demo dashboard showing network status and traffic"></a> |
-| Standard OpenWrt interface for status and configuration. | MaxNet dashboard for status. Configuration uses LuCI. | MoCI for status and configuration, with LuCI available for recovery. |
-| [LuCI installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/releases/tag/pyd1-openwrt-25.12.6-preview.2) | [MaxNet repository](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-maxnet) · [MaxNet installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-maxnet/releases/tag/pyd1-maxnet-25.12.6-preview.1) | [MoCI repository](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-moci) · [MoCI installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-moci/releases/tag/pyd1-moci-25.12.6-preview.1) |
-
-Select a screenshot to enlarge it. These examples show LuCI on OpenWrt
-25.12.2, the upstream MaxNet dashboard, and MoCI with simulated demo data.
-[LuCI screenshot by Paowee, GPL-2.0-or-later](https://commons.wikimedia.org/wiki/File:LuCI_Interface,_OpenWRT_25.12.2.png) ·
-[MaxNet screenshot gallery](https://github.com/ohhmax/maxnet/tree/v2.2.68-b68/docs/images) ·
-[HudsonGraeme's MoCI demo](https://hudsongraeme.github.io/MoCI/)
+| LuCI | Standard OpenWrt web interface for status and configuration. | [LuCI installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/releases/tag/pyd1-openwrt-25.12.6-preview.2) |
+| MaxNet | MaxNet dashboard for status. Configuration uses LuCI. | [MaxNet repository](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-maxnet) · [MaxNet installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-maxnet/releases/tag/pyd1-maxnet-25.12.6-preview.1) |
+| MoCI | MoCI for status and configuration, with LuCI available for recovery. | [MoCI repository](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-moci) · [MoCI installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-moci/releases/tag/pyd1-moci-25.12.6-preview.1) |
 
 ## Installation
 
