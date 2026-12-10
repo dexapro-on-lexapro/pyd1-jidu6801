@@ -4,7 +4,17 @@ PYD1 runs OpenWrt 25.12.6 on the Jio JIDU6801 with a NAND-backed root and
 writable overlay. It starts after the stock boot chain and keeps stock
 firmware available for recovery.
 
+## Choose a web interface
+
+| Interface | What you get | Repository and release |
+| --- | --- | --- |
+| LuCI | Standard OpenWrt web interface for status and configuration. | [LuCI installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/releases/tag/pyd1-openwrt-25.12.6-preview.2) |
+| MaxNet | MaxNet dashboard for status. Configuration uses LuCI. | [MaxNet repository](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-maxnet) · [MaxNet installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-maxnet/releases/tag/pyd1-maxnet-25.12.6-preview.1) |
+| MoCI | MoCI for status and configuration, with LuCI available for recovery. | [MoCI repository](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-moci) · [MoCI installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-moci/releases/tag/pyd1-moci-25.12.6-preview.1) |
+
 ## Installation
+
+The steps below use the LuCI installer.
 
 Requires a **stock JIDU6801 with root shell access**. R3.0.1 goes straight
 to installation preflight. Other stock JIDU6801 releases continue if the
