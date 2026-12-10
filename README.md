@@ -5,7 +5,17 @@ chain, with a NAND-backed root and writable overlay. The implementation
 and installer are on the
 [OpenWrt development branch](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/tree/feature/early-environment).
 
+## Choose a web interface
+
+| Interface | What you get | Repository and release |
+| --- | --- | --- |
+| LuCI | Standard OpenWrt web interface for status and configuration. | [LuCI installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801/releases/tag/pyd1-openwrt-25.12.6-preview.2) |
+| MaxNet | MaxNet dashboard for status. Configuration uses LuCI. | [MaxNet repository](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-maxnet) · [MaxNet installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-maxnet/releases/tag/pyd1-maxnet-25.12.6-preview.1) |
+| MoCI | MoCI for status and configuration, with LuCI available for recovery. | [MoCI repository](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-moci) · [MoCI installer release](https://github.com/dexapro-on-lexapro/pyd1-jidu6801-moci/releases/tag/pyd1-moci-25.12.6-preview.1) |
+
 ## Installation
+
+The steps below use the LuCI installer.
 
 Requires a **stock JIDU6801 with root shell access**. R3.0.1 goes straight
 to installation preflight. Other stock JIDU6801 releases continue if the
